@@ -1,0 +1,152 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            archive_ext: tar.gz
+            cross_aarch64_linux: false
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-latest
+            archive_ext: tar.gz
+            cross_aarch64_linux: true
+          - target: x86_64-apple-darwin
+            os: macos-latest
+            archive_ext: tar.gz
+            cross_aarch64_linux: false
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            archive_ext: tar.gz
+            cross_aarch64_linux: false
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            archive_ext: zip
+            cross_aarch64_linux: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain for ${{ matrix.target }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install aarch64 Linux cross-linker
+        if: matrix.cross_aarch64_linux
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
+
+      - name: Cache Cargo target directory
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build release binaries (trench & trench-mcp)
+        shell: bash
+        run: |
+          cargo build --release --locked --target "${{ matrix.target }}" --bin trench --bin trench-mcp
+
+      - name: Package Unix release archive (.tar.gz)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          PKG_DIR="trench-${TAG}-${{ matrix.target }}"
+          mkdir -p "staging/${PKG_DIR}" "dist"
+          cp "target/${{ matrix.target }}/release/trench" "staging/${PKG_DIR}/trench"
+          cp "target/${{ matrix.target }}/release/trench-mcp" "staging/${PKG_DIR}/trench-mcp"
+          chmod +x "staging/${PKG_DIR}/trench" "staging/${PKG_DIR}/trench-mcp"
+          cp LICENSE README.md "staging/${PKG_DIR}/"
+          tar -C staging -czf "dist/${PKG_DIR}.tar.gz" "${PKG_DIR}"
+
+      - name: Package Windows release archive (.zip)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $Tag = $env:GITHUB_REF_NAME
+          $PkgDir = "trench-$Tag-${{ matrix.target }}"
+          New-Item -ItemType Directory -Force -Path "staging/$PkgDir" | Out-Null
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/trench.exe" "staging/$PkgDir/trench.exe"
+          Copy-Item "target/${{ matrix.target }}/release/trench-mcp.exe" "staging/$PkgDir/trench-mcp.exe"
+          Copy-Item "LICENSE" "staging/$PkgDir/LICENSE"
+          Copy-Item "README.md" "staging/$PkgDir/README.md"
+          Compress-Archive -Path "staging/$PkgDir" -DestinationPath "dist/$PkgDir.zip" -Force
+
+      - name: Upload target archive artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release & SHA-256 Checksums
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download all target release archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Generate and verify SHA-256 checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          shopt -s nullglob
+          ARCHIVES=( *.tar.gz *.zip )
+          if [ "${#ARCHIVES[@]}" -ne 5 ]; then
+            echo "Expected 5 release archives, found ${#ARCHIVES[@]}" >&2
+            ls -la >&2
+            exit 1
+          fi
+          rm -f SHA256SUMS.txt
+          for file in $(printf '%s\n' "${ARCHIVES[@]}" | LC_ALL=C sort); do
+            sha256sum "$file" | tee "${file}.sha256" >> SHA256SUMS.txt
+          done
+          sha256sum --check SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish assets to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Trench ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.sha256
+            dist/SHA256SUMS.txt
