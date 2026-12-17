@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>06 Low Contrast and Tiny Targets (Slop)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #cbd5e1;
+      padding: 24px;
+    }
+    .legibility-wrapper {
+      width: 1220px;
+      background: #ffffff;
+      padding: 20px;
+      border: 1px solid #f1f5f9;
+    }
+    .faint-heading {
+      font-size: 20px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 8px;
+    }
+    .overwide-copy {
+      font-size: 11px;
+      line-height: 13px;
+      color: #d1d5db;
+      margin-bottom: 12px;
+    }
+    .micro-toolbar {
+      display: flex;
+      gap: 1px;
+    }
+    .micro-btn {
+      width: 18px;
+      height: 18px;
+      font-size: 9px;
+      line-height: 16px;
+      background: #f1f5f9;
+      color: #cbd5e1;
+      border: 1px solid #e2e8f0;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <main class="legibility-wrapper" data-testid="legibility-root">
+    <h1 class="faint-heading" data-testid="legibility-heading">Accessibility &amp; Contrast Audit Panel</h1>
+    <p class="overwide-copy" data-testid="legibility-copy">
+      When foreground text luminance barely differs from its background surface and paragraph lines stretch across twelve hundred pixels without a readable measure limit, users struggle to track line breaks while undersized eighteen-pixel buttons cause repeated mis-taps on touch and pointer devices alike.
+    </p>
+    <div class="micro-toolbar" data-testid="legibility-toolbar">
+      <button class="micro-btn" data-testid="tool-btn-1" type="button">A</button>
+      <button class="micro-btn" data-testid="tool-btn-2" type="button">B</button>
+      <button class="micro-btn" data-testid="tool-btn-3" type="button">C</button>
+      <button class="micro-btn" data-testid="tool-btn-4" type="button">D</button>
+    </div>
+  </main>
+</body>
+</html>

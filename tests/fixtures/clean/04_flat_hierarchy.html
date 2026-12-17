@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>04 Flat Hierarchy (Clean)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: 32px 24px;
+    }
+    .article-card {
+      max-width: 760px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .eyebrow {
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #1d4ed8;
+    }
+    .page-title {
+      font-size: 32px;
+      line-height: 40px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .section-title {
+      font-size: 20px;
+      line-height: 28px;
+      font-weight: 600;
+      color: #1e293b;
+    }
+    .body-text {
+      max-width: 64ch;
+      font-size: 16px;
+      line-height: 26px;
+      font-weight: 400;
+      color: #334155;
+    }
+    .meta-caption {
+      font-size: 13px;
+      line-height: 20px;
+      color: #475569;
+    }
+    .action-row {
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .action-primary {
+      min-height: 44px;
+      padding: 12px 24px;
+      font-size: 15px;
+      font-weight: 700;
+      background: #0f172a;
+      color: #ffffff;
+      border: 1px solid #0f172a;
+      border-radius: 8px;
+    }
+    .action-secondary {
+      min-height: 44px;
+      padding: 12px 20px;
+      font-size: 15px;
+      font-weight: 600;
+      background: #ffffff;
+      color: #0f172a;
+      border: 1px solid #94a3b8;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <main class="article-card" data-testid="hierarchy-card">
+    <p class="eyebrow" data-testid="hierarchy-eyebrow">ARCHITECTURE BRIEF</p>
+    <h1 class="page-title" data-testid="hierarchy-h1">Deterministic Layout Vectors for Autonomous Coding Agents</h1>
+    <h2 class="section-title" data-testid="hierarchy-h2">Eliminating Visual Slop Without Multimodal Guesswork</h2>
+    <p class="body-text" data-testid="hierarchy-body">
+      Translating rendered DOM geometry into normalized seven-dimensional evaluation vectors allows language models to diagnose collisions, alignment drift, and typographic flatness directly from structured pixel deltas.
+    </p>
+    <p class="meta-caption" data-testid="hierarchy-caption">Updated December 2026 · 4 minute technical read</p>
+    <div class="action-row" data-testid="hierarchy-actions">
+      <button class="action-primary" data-testid="hierarchy-cta-primary" type="button">Start Evaluation</button>
+      <button class="action-secondary" data-testid="hierarchy-cta-secondary" type="button">View Specification</button>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>07 Mobile Nav Overflow (Clean)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    .top-nav-outer {
+      width: 100%;
+      background: #ffffff;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    .top-nav {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 24px;
+    }
+    .brand {
+      font-size: 20px;
+      line-height: 28px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 20px;
+    }
+    .nav-link {
+      min-height: 36px;
+      display: inline-flex;
+      align-items: center;
+      font-size: 15px;
+      color: #1e293b;
+      text-decoration: none;
+    }
+    .nav-cta {
+      min-height: 44px;
+      padding: 10px 20px;
+      background: #0f172a;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .responsive-columns {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 24px;
+      padding: 32px 24px;
+    }
+    .plan-card {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 24px;
+      min-width: 0;
+    }
+    .plan-name {
+      font-size: 18px;
+      line-height: 24px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 8px;
+    }
+    .plan-desc {
+      font-size: 14px;
+      line-height: 22px;
+      color: #334155;
+    }
+    @media (max-width: 960px) {
+      .responsive-columns {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 560px) {
+      .top-nav {
+        padding: 16px;
+      }
+      .responsive-columns {
+        grid-template-columns: 1fr;
+        padding: 24px 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="top-nav-outer">
+    <header class="top-nav" data-testid="top-nav">
+      <div class="brand" data-testid="nav-brand">Trench Spatial Engine</div>
+      <nav class="nav-links" data-testid="nav-links">
+        <a class="nav-link" href="#overview">Overview</a>
+        <a class="nav-link" href="#vectors">Vector Dimensions</a>
+        <a class="nav-link" href="#benchmarks">Benchmarks</a>
+        <a class="nav-link" href="#documentation">Documentation</a>
+        <a class="nav-link" href="#enterprise">Enterprise Gates</a>
+      </nav>
+      <button class="nav-cta" data-testid="nav-login-cta" type="button">Launch Console</button>
+    </header>
+  </div>
+
+  <main class="responsive-columns" data-testid="responsive-grid">
+    <article class="plan-card" data-testid="plan-card-1">
+      <h2 class="plan-name">Desktop Capture</h2>
+      <p class="plan-desc">Evaluates 1280x800 widescreen layout symmetry and multi-column grid alignment.</p>
+    </article>
+    <article class="plan-card" data-testid="plan-card-2">
+      <h2 class="plan-name">Tablet Capture</h2>
+      <p class="plan-desc">Verifies 768x1024 reflow without clipped navigation links or cramped gutters.</p>
+    </article>
+    <article class="plan-card" data-testid="plan-card-3">
+      <h2 class="plan-name">Mobile Capture</h2>
+      <p class="plan-desc">Detects 390x844 horizontal scroll leaks and off-screen interactive controls.</p>
+    </article>
+    <article class="plan-card" data-testid="plan-card-4">
+      <h2 class="plan-name">CI Regression Diff</h2>
+      <p class="plan-desc">Blocks pull requests introducing cross-viewport overflow or dropped CTAs.</p>
+    </article>
+  </main>
+</body>
+</html>

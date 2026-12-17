@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>02 Near-Miss Alignment (Clean)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: 32px 24px;
+    }
+    .settings-panel {
+      max-width: 880px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .panel-title {
+      font-size: 28px;
+      line-height: 36px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .btn-secondary {
+      min-height: 44px;
+      padding: 10px 20px;
+      background: #f1f5f9;
+      color: #0f172a;
+      border: 1px solid #94a3b8;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .btn-primary {
+      min-height: 44px;
+      padding: 10px 20px;
+      background: #0f172a;
+      color: #ffffff;
+      border: 1px solid #0f172a;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .field-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .field-card {
+      padding: 20px 24px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+    }
+    .field-label {
+      font-size: 18px;
+      line-height: 24px;
+      font-weight: 600;
+      color: #0f172a;
+      margin-bottom: 8px;
+    }
+    .field-desc {
+      font-size: 15px;
+      line-height: 24px;
+      color: #334155;
+    }
+  </style>
+</head>
+<body>
+  <main class="settings-panel" data-testid="alignment-panel">
+    <header class="panel-header" data-testid="panel-header">
+      <h1 class="panel-title" data-testid="panel-title">Workspace Alignment Preferences</h1>
+      <div class="header-actions" data-testid="header-actions">
+        <button class="btn-secondary" data-testid="btn-cancel" type="button">Reset</button>
+        <button class="btn-primary" data-testid="btn-save" type="button">Save Changes</button>
+      </div>
+    </header>
+
+    <section class="field-stack" data-testid="field-stack">
+      <article class="field-card" data-testid="field-card-1">
+        <h2 class="field-label">Repository Webhook Endpoint</h2>
+        <p class="field-desc">Delivers deterministic layout evaluation reports after every pull request build.</p>
+      </article>
+      <article class="field-card" data-testid="field-card-2">
+        <h2 class="field-label">Threshold Gate Policy</h2>
+        <p class="field-desc">Blocks deployment pipelines whenever overall layout vector falls below 0.85.</p>
+      </article>
+      <article class="field-card" data-testid="field-card-3">
+        <h2 class="field-label">Snapshot Viewport Triad</h2>
+        <p class="field-desc">Evaluates desktop, tablet, and mobile breakpoints in a single deterministic run.</p>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

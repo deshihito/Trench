@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>03 Erratic Rhythm (Slop)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: 27px 19px 41px 33px;
+    }
+    .rhythm-container {
+      max-width: 840px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 13px 29px 31px 9px;
+    }
+    .section-heading {
+      font-size: 24px;
+      font-weight: 700;
+      margin-bottom: 11px;
+    }
+    .item-a {
+      padding: 9px 23px 17px 11px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      margin-bottom: 7px;
+    }
+    .item-b {
+      padding: 21px 13px 7px 25px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      margin-bottom: 29px;
+    }
+    .item-c {
+      padding: 14px 19px 26px 15px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      margin-bottom: 13px;
+    }
+    .item-d {
+      padding: 11px 17px 19px 7px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+    }
+    .item-title {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 5px;
+    }
+    .item-body {
+      font-size: 14px;
+      line-height: 21px;
+      color: #334155;
+    }
+  </style>
+</head>
+<body>
+  <main class="rhythm-container" data-testid="rhythm-container">
+    <h1 class="section-heading" data-testid="rhythm-heading">Release Readiness Checklist</h1>
+    <article class="item-a" data-testid="rhythm-item-1">
+      <h2 class="item-title">Static Schema Verification</h2>
+      <p class="item-body">Confirm all exported JSON payloads conform to Trench Vector v1 schema constraints.</p>
+    </article>
+    <article class="item-b" data-testid="rhythm-item-2">
+      <h2 class="item-title">Spatial Grid Consistency</h2>
+      <p class="item-body">Ensure vertical and horizontal spacing follows a predictable modular 8px scale.</p>
+    </article>
+    <article class="item-c" data-testid="rhythm-item-3">
+      <h2 class="item-title">Symmetric Card Padding</h2>
+      <p class="item-body">Balance internal container insets so content blocks breathe evenly on every side.</p>
+    </article>
+    <article class="item-d" data-testid="rhythm-item-4">
+      <h2 class="item-title">Regression Gate Sign-Off</h2>
+      <p class="item-body">Compare current layout snapshot against baseline report prior to merging changes.</p>
+    </article>
+  </main>
+</body>
+</html>

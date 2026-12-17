@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>01 Collision and Overflow (Slop)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: 32px;
+    }
+    .dashboard-shell {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    .hero-card {
+      position: relative;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 20px;
+      height: 112px;
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+    .hero-title {
+      font-size: 24px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .hero-copy {
+      margin-top: 8px;
+      font-size: 15px;
+      line-height: 22px;
+      color: #334155;
+    }
+    .primary-cta {
+      position: absolute;
+      top: 18px;
+      right: 24px;
+      width: 164px;
+      height: 44px;
+      background: #1d4ed8;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .promo-badge {
+      position: absolute;
+      top: 26px;
+      right: 112px;
+      width: 132px;
+      height: 36px;
+      background: #dc2626;
+      color: #ffffff;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .kpi-row {
+      display: flex;
+    }
+    .kpi-card {
+      width: 260px;
+      height: 84px;
+      overflow: hidden;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .kpi-card + .kpi-card {
+      margin-left: -36px;
+    }
+    .kpi-token {
+      font-size: 16px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .kpi-sub {
+      margin-top: 6px;
+      font-size: 14px;
+      line-height: 20px;
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+  <main class="dashboard-shell" data-testid="collision-shell">
+    <section class="hero-card" data-testid="hero-card">
+      <h1 class="hero-title" data-testid="hero-title">Deployment Pipeline Telemetry &amp; Automated Incident Triage Overview</h1>
+      <p class="hero-copy" data-testid="hero-copy">
+        Continuous spatial verification prevents overlapping controls, clipped status descriptions, and truncated diagnostic summaries across production dashboards and multi-panel workflows.
+      </p>
+      <button class="primary-cta" data-testid="primary-cta" type="button">Run Diagnostics</button>
+      <span class="promo-badge" data-testid="promo-badge">LIVE ALERT</span>
+    </section>
+
+    <section class="kpi-row" data-testid="kpi-grid">
+      <article class="kpi-card" data-testid="kpi-card-1">
+        <div class="kpi-token">THROUGHPUT_CLUSTER_PRIMARY_EAST_REGION_99482</div>
+        <p class="kpi-sub">Requests processed per minute across edge workers with fallback queue replication enabled.</p>
+      </article>
+      <article class="kpi-card" data-testid="kpi-card-2">
+        <div class="kpi-token">LATENCY_P99_BUDGET_MONITORING_WINDOW</div>
+        <p class="kpi-sub">Tail response latency remains bounded during scheduled snapshot verification sweeps.</p>
+      </article>
+      <article class="kpi-card" data-testid="kpi-card-3">
+        <div class="kpi-token">ERROR_BUDGET_REMAINING_QUARTERLY_SLO</div>
+        <p class="kpi-sub">Automated rollback gates halt releases when spatial collision faults are detected.</p>
+      </article>
+    </section>
+  </main>
+</body>
+</html>
