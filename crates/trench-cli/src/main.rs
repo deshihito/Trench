@@ -16,9 +16,11 @@ fn main() {
             max_faults,
             format,
         }) => {
-            let mut cfg = trench_core::config::TrenchConfig::default();
-            cfg.min_overall_score = min_score;
-            cfg.max_faults = max_faults;
+            let cfg = trench_core::config::TrenchConfig {
+                min_overall_score: min_score,
+                max_faults,
+                ..Default::default()
+            };
             match trench_core::evaluate_target(&target, &cfg) {
                 Ok(rep) => {
                     match format {
