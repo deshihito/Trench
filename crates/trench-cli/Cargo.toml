@@ -1,0 +1,14 @@
+[package]
+name = "trench-cli"
+description = "CLI and CI quality gate for Trench spatial UI layout evaluation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "trench"
+path = "src/main.rs"
+
+[dependencies]
+trench-core = { path = "../trench-core" }
