@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>07 Mobile Nav Overflow (Slop)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    .top-nav {
+      width: 1180px;
+      min-width: 1180px;
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 32px;
+      background: #ffffff;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    .brand {
+      font-size: 20px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 32px;
+    }
+    .nav-link {
+      font-size: 15px;
+      color: #334155;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .nav-cta {
+      padding: 10px 18px;
+      background: #0f172a;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .fixed-columns {
+      width: 1180px;
+      display: grid;
+      grid-template-columns: repeat(4, 276px);
+      gap: 24px;
+      padding: 32px;
+    }
+    .plan-card {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .plan-name {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .plan-desc {
+      font-size: 14px;
+      line-height: 22px;
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+  <header class="top-nav" data-testid="top-nav">
+    <div class="brand" data-testid="nav-brand">Trench Spatial Engine</div>
+    <nav class="nav-links" data-testid="nav-links">
+      <a class="nav-link" href="#overview">Overview</a>
+      <a class="nav-link" href="#vectors">Vector Dimensions</a>
+      <a class="nav-link" href="#benchmarks">Benchmarks</a>
+      <a class="nav-link" href="#documentation">Documentation</a>
+      <a class="nav-link" href="#enterprise">Enterprise Gates</a>
+    </nav>
+    <button class="nav-cta" data-testid="nav-login-cta" type="button">Launch Console</button>
+  </header>
+
+  <main class="fixed-columns" data-testid="responsive-grid">
+    <article class="plan-card" data-testid="plan-card-1">
+      <h2 class="plan-name">Desktop Capture</h2>
+      <p class="plan-desc">Evaluates 1280x800 widescreen layout symmetry and multi-column grid alignment.</p>
+    </article>
+    <article class="plan-card" data-testid="plan-card-2">
+      <h2 class="plan-name">Tablet Capture</h2>
+      <p class="plan-desc">Verifies 768x1024 reflow without clipped navigation links or cramped gutters.</p>
+    </article>
+    <article class="plan-card" data-testid="plan-card-3">
+      <h2 class="plan-name">Mobile Capture</h2>
+      <p class="plan-desc">Detects 390x844 horizontal scroll leaks and off-screen interactive controls.</p>
+    </article>
+    <article class="plan-card" data-testid="plan-card-4">
+      <h2 class="plan-name">CI Regression Diff</h2>
+      <p class="plan-desc">Blocks pull requests introducing cross-viewport overflow or dropped CTAs.</p>
+    </article>
+  </main>
+</body>
+</html>

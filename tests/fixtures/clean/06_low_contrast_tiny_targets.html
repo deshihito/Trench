@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>06 Low Contrast and Tiny Targets (Clean)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: 32px 24px;
+    }
+    .legibility-wrapper {
+      max-width: 760px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 32px;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .clear-heading {
+      font-size: 28px;
+      line-height: 36px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .readable-copy {
+      max-width: 64ch;
+      font-size: 16px;
+      line-height: 26px;
+      color: #1e293b;
+    }
+    .accessible-toolbar {
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .accessible-btn {
+      min-width: 48px;
+      min-height: 44px;
+      padding: 10px 18px;
+      font-size: 15px;
+      font-weight: 600;
+      background: #0f172a;
+      color: #ffffff;
+      border: 1px solid #0f172a;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <main class="legibility-wrapper" data-testid="legibility-root">
+    <h1 class="clear-heading" data-testid="legibility-heading">Accessibility &amp; Contrast Audit Panel</h1>
+    <p class="readable-copy" data-testid="legibility-copy">
+      High contrast between foreground text and background surfaces paired with a comfortable sixty-four character line measure and generous forty-four pixel hit targets ensures effortless reading and accurate interaction across desktop and mobile screens.
+    </p>
+    <div class="accessible-toolbar" data-testid="legibility-toolbar">
+      <button class="accessible-btn" data-testid="tool-btn-1" type="button">Inspect</button>
+      <button class="accessible-btn" data-testid="tool-btn-2" type="button">Contrast</button>
+      <button class="accessible-btn" data-testid="tool-btn-3" type="button">Targets</button>
+      <button class="accessible-btn" data-testid="tool-btn-4" type="button">Export</button>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>05 Lopsided Density (Clean)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: 32px 24px;
+    }
+    .balanced-shell {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .shell-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 24px;
+    }
+    .dense-title {
+      font-size: 28px;
+      line-height: 36px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .dense-footer {
+      display: flex;
+      gap: 12px;
+    }
+    .dense-btn-primary {
+      min-height: 44px;
+      padding: 10px 20px;
+      background: #0f172a;
+      color: #ffffff;
+      border: 1px solid #0f172a;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .dense-btn-secondary {
+      min-height: 44px;
+      padding: 10px 20px;
+      background: #ffffff;
+      color: #0f172a;
+      border: 1px solid #94a3b8;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .dense-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .dense-tile {
+      padding: 24px;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      background: #ffffff;
+      font-size: 15px;
+      line-height: 24px;
+      color: #1e293b;
+    }
+    @media (max-width: 900px) {
+      .dense-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .dense-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="balanced-shell" data-testid="density-root">
+    <header class="shell-header">
+      <h1 class="dense-title" data-testid="density-title">Cluster Telemetry</h1>
+      <div class="dense-footer" data-testid="density-actions">
+        <button class="dense-btn-secondary" data-testid="density-export" type="button">Export</button>
+        <button class="dense-btn-primary" data-testid="density-refresh" type="button">Refresh</button>
+      </div>
+    </header>
+
+    <section class="dense-grid" data-testid="density-grid">
+      <div class="dense-tile" data-testid="density-tile-1">CPU: 84% · 16 cores active</div>
+      <div class="dense-tile" data-testid="density-tile-2">RAM: 29.4 / 32.0 GiB used</div>
+      <div class="dense-tile" data-testid="density-tile-3">Disk I/O: 412 MB/s read</div>
+      <div class="dense-tile" data-testid="density-tile-4">Net RX: 1.8 Gbps ingress</div>
+      <div class="dense-tile" data-testid="density-tile-5">Queue: 128 pending jobs</div>
+      <div class="dense-tile" data-testid="density-tile-6">Cache Hit: 98.4% ratio</div>
+      <div class="dense-tile" data-testid="density-tile-7">Workers: 24 healthy pods</div>
+      <div class="dense-tile" data-testid="density-tile-8">Alerts: 0 critical faults</div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>03 Erratic Rhythm (Clean)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: 32px 24px;
+    }
+    .rhythm-container {
+      max-width: 840px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .section-heading {
+      font-size: 28px;
+      line-height: 36px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .checklist-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .rhythm-item {
+      padding: 20px 24px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .item-title {
+      font-size: 18px;
+      line-height: 24px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+    .item-body {
+      font-size: 15px;
+      line-height: 24px;
+      color: #334155;
+    }
+  </style>
+</head>
+<body>
+  <main class="rhythm-container" data-testid="rhythm-container">
+    <h1 class="section-heading" data-testid="rhythm-heading">Release Readiness Checklist</h1>
+    <div class="checklist-stack">
+      <article class="rhythm-item" data-testid="rhythm-item-1">
+        <h2 class="item-title">Static Schema Verification</h2>
+        <p class="item-body">Confirm all exported JSON payloads conform to Trench Vector v1 schema constraints.</p>
+      </article>
+      <article class="rhythm-item" data-testid="rhythm-item-2">
+        <h2 class="item-title">Spatial Grid Consistency</h2>
+        <p class="item-body">Ensure vertical and horizontal spacing follows a predictable modular 8px scale.</p>
+      </article>
+      <article class="rhythm-item" data-testid="rhythm-item-3">
+        <h2 class="item-title">Symmetric Card Padding</h2>
+        <p class="item-body">Balance internal container insets so content blocks breathe evenly on every side.</p>
+      </article>
+      <article class="rhythm-item" data-testid="rhythm-item-4">
+        <h2 class="item-title">Regression Gate Sign-Off</h2>
+        <p class="item-body">Compare current layout snapshot against baseline report prior to merging changes.</p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

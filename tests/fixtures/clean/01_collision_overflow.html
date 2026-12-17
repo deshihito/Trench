@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>01 Collision and Overflow (Clean)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: 32px 24px;
+    }
+    .dashboard-shell {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .hero-card {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .hero-main {
+      flex: 1 1 520px;
+      min-width: 0;
+    }
+    .hero-title {
+      font-size: 28px;
+      line-height: 36px;
+      font-weight: 700;
+      color: #0f172a;
+      overflow-wrap: anywhere;
+    }
+    .hero-copy {
+      margin-top: 8px;
+      max-width: 64ch;
+      font-size: 16px;
+      line-height: 24px;
+      color: #334155;
+    }
+    .hero-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    .promo-badge {
+      min-height: 36px;
+      padding: 8px 16px;
+      background: #991b1b;
+      color: #ffffff;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .primary-cta {
+      min-height: 44px;
+      padding: 10px 20px;
+      background: #1d4ed8;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 24px;
+    }
+    .kpi-card {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 24px;
+      min-width: 0;
+    }
+    .kpi-token {
+      font-size: 16px;
+      line-height: 24px;
+      font-weight: 700;
+      color: #0f172a;
+      overflow-wrap: anywhere;
+    }
+    .kpi-sub {
+      margin-top: 8px;
+      font-size: 14px;
+      line-height: 22px;
+      color: #334155;
+    }
+    @media (max-width: 900px) {
+      .kpi-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="dashboard-shell" data-testid="collision-shell">
+    <section class="hero-card" data-testid="hero-card">
+      <div class="hero-main">
+        <h1 class="hero-title" data-testid="hero-title">Deployment Pipeline Telemetry &amp; Automated Incident Triage Overview</h1>
+        <p class="hero-copy" data-testid="hero-copy">
+          Continuous spatial verification prevents overlapping controls, clipped status descriptions, and truncated diagnostic summaries across production dashboards and multi-panel workflows.
+        </p>
+      </div>
+      <div class="hero-controls">
+        <span class="promo-badge" data-testid="promo-badge">LIVE ALERT</span>
+        <button class="primary-cta" data-testid="primary-cta" type="button">Run Diagnostics</button>
+      </div>
+    </section>
+
+    <section class="kpi-row" data-testid="kpi-grid">
+      <article class="kpi-card" data-testid="kpi-card-1">
+        <h2 class="kpi-token">Primary East Throughput</h2>
+        <p class="kpi-sub">Requests processed per minute across edge workers with fallback queue replication enabled.</p>
+      </article>
+      <article class="kpi-card" data-testid="kpi-card-2">
+        <h2 class="kpi-token">P99 Latency Budget</h2>
+        <p class="kpi-sub">Tail response latency remains bounded during scheduled snapshot verification sweeps.</p>
+      </article>
+      <article class="kpi-card" data-testid="kpi-card-3">
+        <h2 class="kpi-token">Quarterly Error Budget</h2>
+        <p class="kpi-sub">Automated rollback gates halt releases when spatial collision faults are detected.</p>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

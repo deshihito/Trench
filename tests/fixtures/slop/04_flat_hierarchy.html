@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>04 Flat Hierarchy (Slop)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #ffffff;
+      color: #334155;
+      padding: 32px;
+    }
+    .article-card {
+      max-width: 760px;
+      margin: 0 auto;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .eyebrow,
+    .page-title,
+    .section-title,
+    .body-text,
+    .meta-caption {
+      font-size: 15px;
+      font-weight: 400;
+      line-height: 22px;
+      color: #334155;
+    }
+    .action-row {
+      display: flex;
+      gap: 12px;
+    }
+    .action-primary,
+    .action-secondary {
+      padding: 10px 16px;
+      font-size: 15px;
+      font-weight: 400;
+      background: #f8fafc;
+      color: #334155;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <main class="article-card" data-testid="hierarchy-card">
+    <p class="eyebrow" data-testid="hierarchy-eyebrow">ARCHITECTURE BRIEF</p>
+    <h1 class="page-title" data-testid="hierarchy-h1">Deterministic Layout Vectors for Autonomous Coding Agents</h1>
+    <h2 class="section-title" data-testid="hierarchy-h2">Eliminating Visual Slop Without Multimodal Guesswork</h2>
+    <p class="body-text" data-testid="hierarchy-body">
+      Translating rendered DOM geometry into normalized seven-dimensional evaluation vectors allows language models to diagnose collisions, alignment drift, and typographic flatness directly from structured pixel deltas.
+    </p>
+    <p class="meta-caption" data-testid="hierarchy-caption">Updated December 2026 · 4 minute technical read</p>
+    <div class="action-row" data-testid="hierarchy-actions">
+      <button class="action-primary" data-testid="hierarchy-cta-primary" type="button">Start Evaluation</button>
+      <button class="action-secondary" data-testid="hierarchy-cta-secondary" type="button">View Specification</button>
+    </div>
+  </main>
+</body>
+</html>

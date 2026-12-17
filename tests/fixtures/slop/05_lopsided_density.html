@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>05 Lopsided Density (Slop)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      min-height: 800px;
+    }
+    .crammed-corner {
+      width: 310px;
+      padding: 4px;
+      background: #ffffff;
+      border-right: 1px solid #cbd5e1;
+      border-bottom: 1px solid #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .dense-title {
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .dense-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+    }
+    .dense-tile {
+      padding: 3px 4px;
+      border: 1px solid #cbd5e1;
+      background: #f1f5f9;
+      font-size: 12px;
+      line-height: 14px;
+    }
+    .dense-footer {
+      display: flex;
+      gap: 2px;
+    }
+    .dense-btn {
+      flex: 1;
+      padding: 4px;
+      background: #0f172a;
+      color: #ffffff;
+      border: none;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <main class="crammed-corner" data-testid="density-root">
+    <h1 class="dense-title" data-testid="density-title">Cluster Telemetry</h1>
+    <section class="dense-grid" data-testid="density-grid">
+      <div class="dense-tile" data-testid="density-tile-1">CPU: 84% · 16 cores active</div>
+      <div class="dense-tile" data-testid="density-tile-2">RAM: 29.4 / 32.0 GiB used</div>
+      <div class="dense-tile" data-testid="density-tile-3">Disk I/O: 412 MB/s read</div>
+      <div class="dense-tile" data-testid="density-tile-4">Net RX: 1.8 Gbps ingress</div>
+      <div class="dense-tile" data-testid="density-tile-5">Queue: 128 pending jobs</div>
+      <div class="dense-tile" data-testid="density-tile-6">Cache Hit: 98.4% ratio</div>
+      <div class="dense-tile" data-testid="density-tile-7">Workers: 24 healthy pods</div>
+      <div class="dense-tile" data-testid="density-tile-8">Alerts: 0 critical faults</div>
+    </section>
+    <div class="dense-footer" data-testid="density-actions">
+      <button class="dense-btn" data-testid="density-refresh" type="button">Refresh</button>
+      <button class="dense-btn" data-testid="density-export" type="button">Export</button>
+    </div>
+  </main>
+</body>
+</html>
