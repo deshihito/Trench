@@ -1,0 +1,52 @@
+{
+  "name": "trench-ui",
+  "version": "0.1.0",
+  "description": "Deterministic spatial UI/UX layout evaluation CLI and CI quality gate (Trench Vector v1)",
+  "license": "MIT",
+  "author": "deshihito",
+  "homepage": "https://github.com/deshihito/Trench",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deshihito/Trench.git",
+    "directory": "npm/trench-ui"
+  },
+  "bugs": {
+    "url": "https://github.com/deshihito/Trench/issues"
+  },
+  "bin": {
+    "trench": "bin/trench.js",
+    "trench-ui": "bin/trench.js"
+  },
+  "files": [
+    "bin/trench.js",
+    "install.js",
+    "README.md"
+  ],
+  "scripts": {
+    "postinstall": "node install.js"
+  },
+  "os": [
+    "darwin",
+    "linux",
+    "win32"
+  ],
+  "cpu": [
+    "x64",
+    "arm64"
+  ],
+  "engines": {
+    "node": ">=16.0.0"
+  },
+  "keywords": [
+    "trench",
+    "ui",
+    "ux",
+    "layout",
+    "spatial-evaluation",
+    "cdp",
+    "ci",
+    "quality-gate",
+    "ai-agent"
+  ],
+  "dependencies": {}
+}

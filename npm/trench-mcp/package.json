@@ -1,0 +1,49 @@
+{
+  "name": "trench-mcp",
+  "version": "0.1.0",
+  "description": "Model Context Protocol (MCP) stdio server for Trench deterministic spatial UI layout evaluation",
+  "license": "MIT",
+  "author": "deshihito",
+  "homepage": "https://github.com/deshihito/Trench",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deshihito/Trench.git",
+    "directory": "npm/trench-mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/deshihito/Trench/issues"
+  },
+  "bin": {
+    "trench-mcp": "bin/trench-mcp.js"
+  },
+  "files": [
+    "bin/trench-mcp.js",
+    "README.md"
+  ],
+  "scripts": {
+    "postinstall": "node bin/trench-mcp.js --trench-postinstall"
+  },
+  "os": [
+    "darwin",
+    "linux",
+    "win32"
+  ],
+  "cpu": [
+    "x64",
+    "arm64"
+  ],
+  "engines": {
+    "node": ">=16.0.0"
+  },
+  "keywords": [
+    "trench",
+    "mcp",
+    "model-context-protocol",
+    "ui",
+    "ux",
+    "layout",
+    "spatial-evaluation",
+    "ai-agent"
+  ],
+  "dependencies": {}
+}
