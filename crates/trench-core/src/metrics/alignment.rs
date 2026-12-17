@@ -729,7 +729,7 @@ fn severity_for_delta(delta: f64) -> Severity {
 }
 
 fn fault_penalty(delta: f64) -> f64 {
-    0.06 + 0.025 * delta.clamp(NEAR_MISS_MIN_PX, NEAR_MISS_MAX_PX)
+    0.22 + 0.075 * delta.clamp(NEAR_MISS_MIN_PX, NEAR_MISS_MAX_PX)
 }
 
 fn make_vertical_fault(
