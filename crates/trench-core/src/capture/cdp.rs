@@ -157,11 +157,12 @@ pub fn capture_viewports(
             ]),
         )?;
 
+        let mut effective_url = trimmed_url.to_string();
         let nav_result = session.call(
             "Page.navigate",
             JsonValue::Object(vec![(
                 "url".to_string(),
-                JsonValue::Str(trimmed_url.to_string()),
+                JsonValue::Str(effective_url.clone()),
             )]),
         )?;
         if let Some(err_text) = nav_result
@@ -169,9 +170,29 @@ pub fn capture_viewports(
             .and_then(JsonValue::as_str)
             .filter(|s| !s.is_empty())
         {
-            return Err(format!(
-                "Page.navigate failed for '{trimmed_url}': {err_text}"
-            ));
+            if let Some(data_url) = fallback_file_url_to_data_url(&effective_url, err_text) {
+                effective_url = data_url;
+                let retry_nav = session.call(
+                    "Page.navigate",
+                    JsonValue::Object(vec![(
+                        "url".to_string(),
+                        JsonValue::Str(effective_url.clone()),
+                    )]),
+                )?;
+                if let Some(retry_err) = retry_nav
+                    .get("errorText")
+                    .and_then(JsonValue::as_str)
+                    .filter(|s| !s.is_empty())
+                {
+                    return Err(format!(
+                        "Page.navigate failed for '{trimmed_url}': {retry_err}"
+                    ));
+                }
+            } else {
+                return Err(format!(
+                    "Page.navigate failed for '{trimmed_url}': {err_text}"
+                ));
+            }
         }
 
         let eval_result = session.call(
@@ -1099,6 +1120,35 @@ fn compute_document_scroll_size(
     )
 }
 
+fn percent_decode_path(encoded: &str) -> Result<String, String> {
+    let bytes = encoded.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).map_err(|_| "invalid hex")?;
+            let val = u8::from_str_radix(hex, 16).map_err(|_| "invalid percent byte")?;
+            out.push(val);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).map_err(|_| "invalid utf-8 file path".to_string())
+}
+
+fn fallback_file_url_to_data_url(url: &str, err_text: &str) -> Option<String> {
+    if !err_text.contains("ERR_BLOCKED_BY_ADMINISTRATOR") && !err_text.contains("ERR_ACCESS_DENIED")
+    {
+        return None;
+    }
+    let raw_path = url.strip_prefix("file://")?;
+    let decoded = percent_decode_path(raw_path).ok()?;
+    let html = std::fs::read_to_string(decoded).ok()?;
+    Some(crate::capture::loader::inline_html_to_data_url(&html))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1703,5 +1753,24 @@ mod tests {
         }
 
         assert!(!profile_dir.exists());
+    }
+
+    #[test]
+    fn percent_decode_path_handles_spaces_and_utf8_bytes() {
+        let decoded = percent_decode_path("/tmp/my%20dir/%E6%97%A5%E6%9C%AC.html")
+            .expect("valid percent-encoded path");
+        assert_eq!(decoded, "/tmp/my dir/日本.html");
+    }
+
+    #[test]
+    fn fallback_file_url_to_data_url_triggers_only_on_policy_block() {
+        let tmp_file = "/tmp/trench_cdp_fallback_unit.html";
+        std::fs::write(tmp_file, "<!doctype html><h1>Fallback</h1>").expect("write temp html");
+        let file_url = format!("file://{tmp_file}");
+        assert!(fallback_file_url_to_data_url(&file_url, "net::ERR_NAME_NOT_RESOLVED").is_none());
+        let data = fallback_file_url_to_data_url(&file_url, "net::ERR_BLOCKED_BY_ADMINISTRATOR")
+            .expect("fallback data url");
+        assert!(data.starts_with("data:text/html;charset=utf-8,"));
+        let _ = std::fs::remove_file(tmp_file);
     }
 }
