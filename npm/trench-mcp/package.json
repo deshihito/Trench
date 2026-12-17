@@ -20,9 +20,6 @@
     "bin/trench-mcp.js",
     "README.md"
   ],
-  "scripts": {
-    "postinstall": "node bin/trench-mcp.js --trench-postinstall"
-  },
   "os": [
     "darwin",
     "linux",

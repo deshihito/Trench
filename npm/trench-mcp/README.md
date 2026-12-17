@@ -30,7 +30,7 @@ All wrapper diagnostics are written strictly to `stderr` so the `stdout` JSON-RP
 ## Binary Resolution Order
 
 1. `TRENCH_MCP_BIN` environment variable (explicit path override)
-2. Prebuilt GitHub Releases binary cached during `postinstall` (`bin/.native/<os>-<arch>/trench-mcp`)
+2. Prebuilt GitHub Releases binary cached during `first-run on-demand resolution` (`bin/.native/<os>-<arch>/trench-mcp`)
 3. Local Cargo workspace build (`$CARGO_TARGET_DIR` / `target/release/trench-mcp` / `~/.cargo/bin/trench-mcp`)
 4. System `PATH` native `trench-mcp` binary
 5. On-demand download from [GitHub Releases](https://github.com/deshihito/Trench/releases) (skipped if `TRENCH_SKIP_DOWNLOAD=1`)

@@ -33,7 +33,7 @@ npx trench check http://localhost:3000 --json
 ## Binary Resolution Order
 
 1. `TRENCH_BIN` environment variable (explicit path override)
-2. Prebuilt GitHub Releases binary cached during `postinstall` (`bin/.native/<os>-<arch>/trench`)
+2. Prebuilt GitHub Releases binary cached during `first-run on-demand resolution` (`bin/.native/<os>-<arch>/trench`)
 3. Local Cargo workspace build (`$CARGO_TARGET_DIR` / `target/release/trench` / `~/.cargo/bin/trench`)
 4. System `PATH` native `trench` binary
 5. On-demand download from [GitHub Releases](https://github.com/deshihito/Trench/releases) (skipped if `TRENCH_SKIP_DOWNLOAD=1`)
