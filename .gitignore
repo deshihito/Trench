@@ -1,0 +1,19 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+
+# Node / npm distribution wrappers
+node_modules/
+npm/*/bin/
+*.tgz
+
+# Trench evaluation snapshots & temporary artifacts
+.trench-cache/
+*.snapshot.json
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
