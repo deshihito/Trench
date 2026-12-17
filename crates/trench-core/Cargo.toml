@@ -1,0 +1,9 @@
+[package]
+name = "trench-core"
+description = "Deterministic spatial layout evaluation vector engine for Web UI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
