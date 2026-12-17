@@ -1,48 +1,108 @@
 # Trench
 
-**Trench** は、コーディングエージェント（AI）が UI/UX を実装する際に「視覚を持たないこと」に起因して発生する配置不良（UI Slop）を、**決定論的なテキストベースの評価ベクトルと空間差分診断（Spatial Faults）**へ変換することで根本解決する評価エンジン・CLI・MCPサーバー・Agent Skill です。
+**Trench** は、コーディングエージェント（AI）が Web UI/UX を実装する際に「視覚を持たないこと」に起因して発生する配置不良（UI Slop）を、**実ブラウザ描画の空間幾何に基づく 7 次元評価ベクトル（Trench Vector v1）と空間差分診断（Spatial Faults）**へ決定論的に変換することで根本解決する評価エンジン・CLI・MCP サーバー・Agent Skill です。
 
-## 背景と解決アプローチ
+[![CI](https://github.com/deshihito/Trench/actions/workflows/ci.yml/badge.svg)](https://github.com/deshihito/Trench/actions/workflows/ci.yml)
+[![Release](https://github.com/deshihito/Trench/actions/workflows/release.yml/badge.svg)](https://github.com/deshihito/Trench/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-既存のブラウザ操作系ツールやプロンプト指示には以下の限界があります。
+## 背景と既存アプローチとの違い
 
-- **Accessibility Tree ベース**: 要素の意味構造は取得できるが、実座標・余白・重なり・はみ出しといった空間幾何情報が欠落する。
-- **スクリーンショット + VLM ベース**: トークン消費とレイテンシが大きい割に、数ピクセルの軸ズレや余白リズムの不整合といった定量的な配置不良の検出精度が安定しない。
-- **事前プロンプト型の UI Skill**: 「8ptグリッドを守る」といった事前指示にとどまり、描画結果を検証する決定論的なフィードバックループを持たない。
+AI コーディングエージェントによる UI 実装には以下の構造的課題がありました。
 
-Trench は Headless Chromium の Chrome DevTools Protocol（`DOMSnapshot.captureSnapshot`）から全ノードの計算済みスタイル・実座標（Bounding Box）・ペイント順を一括取得し、7次元の正規化スコアベクトル（`0.00`–`1.00`）および修正直結型の空間違反リストへと圧縮してエージェントへ返却します。
+| アプローチ | 代表例 | 限界・課題 | Trench の解決策 |
+| :--- | :--- | :--- | :--- |
+| **静的コード / トークン Lint** | 静的 AST リンター・事前プロンプト型 UI Skill | 実描画を行わないため、文字数超過による折り返し衝突、フォント描画後の数 px 軸ズレ、モバイル幅での横溢れを検出できない | Headless Chromium の計算済みレイアウト木（`DOMSnapshot.captureSnapshot`）から実座標を直接計測 |
+| **Accessibility Tree (AXTree)** | AXTree 系ブラウザ MCP | 意味構造は取れるが、Bounding Box・余白・重なり・視覚的重心などの空間幾何情報が欠落する | 2D R-tree 空間インデックス上で衝突面積・1〜8px ニアミス軸ズレ・余白分散・視覚重心を定量演算 |
+| **スクリーンショット + VLM** | 画像マルチモーダル評価 | トークン消費とレイテンシが大きい割に、数 px の軸ズレや基準グリッド剰余誤差の検出が不安定 | 1回のレスポンス約 300〜800 トークンの決定論的 JSON ベクトルと px 単位の修正ヒントへ圧縮 |
+| **Playwright 系離散ルール Lint** | Node + Playwright ベース UI リンター | Node / Playwright ランタイム依存が重く、連続値ベクトルや MCP セッション内の前後差分（`Δv`）管理を持たない | **外部依存クレート 0（Pure Rust `std`）** の単一高速バイナリ＋セッション差分機能付き `trench-mcp` |
 
 ## アーキテクチャ構成
 
-1. **`trench-core`（Rust コアエンジン）**
-   - CDP `DOMSnapshot` によるマルチビューポート（Desktop `1280x800` / Tablet `768x1024` / Mobile `390x844`）空間スナップショット取得
-   - 安定CSSセレクタ逆引き生成と R-tree 空間インデックス構築
-   - 7次元評価ベクトル（Trench Vector v1）および Spatial Faults 算出
-2. **`trench-cli`（CLI / CI ゲート）**
-   - `trench check <url|html>` によるローカル計測および CI 品質ゲート（`--min-score`、終了コード制御）
-   - `trench diff <before> <after>` による修正前後のベクトル差分検証
-3. **`trench-mcp`（stdio MCP サーバー）**
-   - `trench_evaluate` / `trench_diff` ツールを最小トークンの構造化出力で公開
-4. **`skills/trench-layout`（Agent Skill）**
-   - エージェントに「UI実装 → `trench_evaluate` 計測 → `faults` に基づくCSS修正 → `trench_diff` での退行ゼロ確認」の自律ループを実行させるワークフロー定義
+- **`crates/trench-core`**: Pure Rust `std` のみで実装された RFC 8259 JSON パーサ、RFC 6455 WebSocket クライアント、CDP `DOMSnapshot.captureSnapshot` カラム型デコーダ、ノイズ除去付き安定 CSS セレクタ逆引き生成器、STR 2D R-tree 空間インデックス、7 次元ベクトル評価エンジン。
+- **`crates/trench-cli` (`trench`)**: ローカル開発および CI 品質ゲート用の CLI（`trench check` / `trench diff`）。
+- **`crates/trench-mcp` (`trench-mcp`)**: MCP（`2024-11-05`）準拠の stdio JSON-RPC 2.0 サーバー。セッション内スナップショット履歴を保持し、`trench_evaluate` と `trench_diff` の2ツールで自律修正ループを駆動。
+- **`skills/trench-layout/SKILL.md`**: エージェントに「UI 実装 → `trench_evaluate` → `faults` 修正 → `trench_diff` で退行ゼロ確認」の4ステップを徹底させるポータブル Agent Skill。
 
-## Trench Vector v1（7次元評価ベクトル）
+## Trench Vector v1（7 次元評価ベクトル）と実機ベンチマーク
 
-| 次元キー | 評価対象 | 主な検出対象（Spatial Faults） |
-| :--- | :--- | :--- |
-| `collision_free` | 非干渉・非切断 | 意図しない要素同士の矩形重なり、親コンテナからの `overflow` はみ出し・文字切れ |
-| `alignment` | 軸整列度 | 近傍・兄弟要素間の左端・中央・右端・ベースラインの微小な軸ズレ（1〜8px Slop） |
-| `rhythm_consistency` | 余白・グリッド一貫性 | 基準グリッド（4px/8px）からの逸脱、対称パディングや兄弟要素間ギャップの不均一 |
-| `visual_hierarchy` | 視覚的階層性 | 見出し→本文→補助要素におけるサイズ・ウェイト・輝度差の逆転やジャンプ率不足 |
-| `density_balance` | 密度・重心バランス | ビューポート・セクション内の視覚的重心の偏り、極端な過密領域や不自然な空白 |
-| `legibility_affordance` | 可読性・操作領域 | 実効背景色とのWCAGコントラスト比不足、過長な行幅、最小クリック領域（44x44px）不足 |
-| `responsive_stability` | レスポンシブ安定性 | 3ビューポート横断での水平スクロール発生、モバイル幅での要素脱落・視覚順序破綻 |
+Desktop（`1280x800`）・Tablet（`768x1024`）・Mobile（`390x844`）の標準3ビューポートを横断計測し、ボトルネック感度付き重み付けモデルで総合スコア `overall`（合格閾値デフォルト `0.85`）を算出します。
 
-## パッケージ名前空間
+Headless Chromium 156 を用いたゴールデン UI フィクスチャ全 7 ペア（`tests/fixtures/slop/` vs `tests/fixtures/clean/`）の実測分離結果は以下の通りです。
 
-- コマンド / バイナリ名: `trench`
-- 配布パッケージ名（予定）: `trench-ui` / `trench-mcp`（crates.io・npm）
+| シナリオ / 次元キー | 評価対象 | Slop 実測値 (`overall` / 次元) | Clean 実測値 (`overall` / 次元) | 品質ゲート判定 (`min 0.85`) |
+| :--- | :--- | :---: | :---: | :---: |
+| `01` **`collision_free`** | 要素間の不正 AABB 衝突・親 `overflow` 文字切れ | `0.03` (`0.00`) | `0.99` (`1.00`) | Slop `FAIL(1)` / Clean `PASS(0)` |
+| `02` **`alignment`** | 近傍クラスタリングによる 1〜8px 微小軸ズレ | `0.78` (`0.58`) | `1.00` (`1.00`) | Slop `FAIL(1)` / Clean `PASS(0)` |
+| `03` **`rhythm_consistency`** | 基準グリッド（4px/8px）適合率・兄弟ギャップ分散 | `0.44` (`0.00`) | `1.00` (`1.00`) | Slop `FAIL(1)` / Clean `PASS(0)` |
+| `04` **`visual_hierarchy`** | 視覚的顕著度・見出し単調性・本文対比ジャンプ率 | `0.62` (`0.35`) | `0.98` (`1.00`) | Slop `FAIL(1)` / Clean `PASS(0)` |
+| `05` **`density_balance`** | 2D 視覚重心偏り（中央寄せ漏れ）・過密／空白過多 | `0.38` (`0.15`) | `1.00` (`1.00`) | Slop `FAIL(1)` / Clean `PASS(0)` |
+| `06` **`legibility_affordance`** | 背景 alpha 合成 WCAG コントラスト・行長・最小タップ領域 | `0.06` (`0.04`) | `0.98` (`1.00`) | Slop `FAIL(1)` / Clean `PASS(0)` |
+| `07` **`responsive_stability`** | 3ビューポート横断の水平スクロール・要素脱落・順序逆転 | `0.10` (`0.12`) | `0.97` (`1.00`) | Slop `FAIL(1)` / Clean `PASS(0)` |
 
-## License
+## セットアップと使い方
 
-[MIT License](./LICENSE)
+実行環境に Chrome または Chromium がインストールされていれば、追加ランタイムなしで動作します。
+
+### 1. インストール
+
+**GitHub Releases（プリビルドバイナリ）**:
+[Releases ページ](https://github.com/deshihito/Trench/releases) から OS / CPU に対応するアーカイブ（Linux x64/arm64, macOS arm64/x64, Windows x64）を取得し、`trench` と `trench-mcp` を `PATH` に配置します。
+
+**Cargo（ソースからビルド・外部依存ゼロ）**:
+```bash
+cargo install --git https://github.com/deshihito/Trench.git trench-cli trench-mcp
+```
+
+### 2. CLI（ローカル検証・CI ゲート）
+
+```bash
+# URL またはローカル HTML ファイルを3ビューポート一括評価（コンパクト出力）
+trench check http://localhost:3000
+
+# JSON レポートを出力し、総合スコア 0.85 未満または error Fault 残存で終了コード 1 を返す
+trench check ./dist/index.html --min-score 0.85 --grid 8 --json --out baseline.json
+
+# CSS 修正後の改善量（Δv）と退行（has_regression）を検証
+trench diff baseline.json http://localhost:3000
+```
+
+終了コードは `0`（合格 / 退行なし）、`1`（閾値未達 / `error` 残存 / 退行検出）、`2`（引数または実行時エラー）です。
+
+### 3. MCP サーバー登録（Claude Code / Gemini CLI / Cursor）
+
+`examples/mcp-configs/` に各クライアント用の設定例を同梱しています。
+
+```json
+{
+  "mcpServers": {
+    "trench": {
+      "command": "trench-mcp",
+      "args": []
+    }
+  }
+}
+```
+
+MCP 経由では以下の 2 ツールが公開されます。
+- **`trench_evaluate`**: `target`（URL または HTML パス）を計測し、セッション内 `snapshot_id` と 7 次元ベクトル・上位 `faults` を返却します。
+- **`trench_diff`**: 修正後の `target` を直前のベースライン（または指定 `baseline_snapshot_id`）と比較し、次元別スコア増減・解消済み Fault・新規退行 Fault を返却します。
+
+### 4. Agent Skill の導入
+
+`skills/trench-layout/SKILL.md` をエージェントのスキルディレクトリへ配置することで、UI 実装完了前に `trench_evaluate` → Fault 処方箋に基づく CSS 修正 → `trench_diff` 退行確認のループが自動適用されます。
+
+## 設定ファイル（`.trench.toml`）
+
+プロジェクトルートに `.trench.toml` を配置するとデフォルト設定を上書きできます。
+
+```toml
+base_grid_px = 8.0
+min_overall_score = 0.85
+max_faults = 10
+timeout_ms = 10000
+```
+
+## Security & License
+
+セキュリティポリシーの詳細は [SECURITY.md](./SECURITY.md)、ライセンスは [MIT License](./LICENSE) を参照してください。
