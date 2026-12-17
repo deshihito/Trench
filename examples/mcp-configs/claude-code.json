@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "trench": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "trench-mcp"
+      ]
+    }
+  }
+}
