@@ -169,6 +169,24 @@ fn run_compose(opts: args::ComposeOptions, cwd: &Path) -> CliExecution {
         Err(e) => return CliExecution::usage_or_runtime_err(e),
     };
 
+    let verify_cfg = if opts.verify {
+        match load_merged_config(
+            cwd,
+            opts.config_path.as_deref(),
+            ConfigOverrides {
+                min_score: opts.min_score,
+                max_faults: opts.max_faults,
+                grid_px: opts.grid_px,
+                viewports: opts.viewports,
+            },
+        ) {
+            Ok(c) => Some(c),
+            Err(e) => return CliExecution::usage_or_runtime_err(e),
+        }
+    } else {
+        None
+    };
+
     let written_path = if let Some(out_rel) = opts.out_path.as_deref() {
         let out_file = resolve_path(cwd, out_rel);
         if let Some(parent) = out_file.parent() {
@@ -192,7 +210,7 @@ fn run_compose(opts: args::ComposeOptions, cwd: &Path) -> CliExecution {
         None
     };
 
-    if !opts.verify {
+    let Some(cfg) = verify_cfg else {
         return match opts.format {
             args::OutputFormat::Json => {
                 let include_html = opts.out_path.is_none();
@@ -213,50 +231,17 @@ fn run_compose(opts: args::ComposeOptions, cwd: &Path) -> CliExecution {
                 }
             }
         };
-    }
-
-    let cfg = match load_merged_config(
-        cwd,
-        opts.config_path.as_deref(),
-        ConfigOverrides {
-            min_score: opts.min_score,
-            max_faults: opts.max_faults,
-            grid_px: opts.grid_px,
-            viewports: opts.viewports,
-        },
-    ) {
-        Ok(c) => c,
-        Err(e) => return CliExecution::usage_or_runtime_err(e),
     };
 
-    let mut temp_verify_path: Option<PathBuf> = None;
-    let eval_path = match written_path.as_ref() {
-        Some(p) => p.clone(),
-        None => {
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0);
-            let tmp = std::env::temp_dir().join(format!(
-                "trench-compose-verify-{}-{nanos}.html",
-                std::process::id()
-            ));
-            if let Err(e) = std::fs::write(&tmp, &composed.html) {
-                return CliExecution::usage_or_runtime_err(format!(
-                    "failed to write temporary verification HTML: {e}"
-                ));
-            }
-            temp_verify_path = Some(tmp.clone());
-            tmp
-        }
+    let mut eval_cfg = cfg.clone();
+    eval_cfg.max_faults = usize::MAX;
+
+    let eval_target = match written_path.as_ref() {
+        Some(p) => p.to_string_lossy().to_string(),
+        None => trench_core::capture::loader::inline_html_to_data_url(&composed.html),
     };
 
-    let eval_res = trench_core::evaluate_target(&eval_path.to_string_lossy(), &cfg);
-    if let Some(tmp) = temp_verify_path {
-        let _ = std::fs::remove_file(tmp);
-    }
-
-    let mut report = match eval_res {
+    let mut full_report = match trench_core::evaluate_target(&eval_target, &eval_cfg) {
         Ok(mut rep) => {
             if let Some(out_rel) = opts.out_path.as_deref() {
                 rep.target_source = out_rel.to_string();
@@ -268,11 +253,32 @@ fn run_compose(opts: args::ComposeOptions, cwd: &Path) -> CliExecution {
         Err(e) => return CliExecution::usage_or_runtime_err(e),
     };
 
-    if report.faults.len() > cfg.max_faults {
-        report.faults.truncate(cfg.max_faults);
+    let passed = format::check_passes_gate(&full_report, cfg.min_overall_score);
+    let mut display_report = full_report.clone();
+    if display_report.faults.len() > cfg.max_faults {
+        display_report.faults.truncate(cfg.max_faults);
     }
+    // Preserve gate verdict in compact formatter even when display faults were truncated to 0
+    let compact_body =
+        if !passed && format::check_passes_gate(&display_report, cfg.min_overall_score) {
+            let orig = format::format_report_compact(&full_report, cfg.min_overall_score);
+            let first_line = orig.lines().next().unwrap_or("");
+            let disp_str = format::format_report_compact(&display_report, cfg.min_overall_score);
+            let rest: Vec<&str> = disp_str.lines().skip(1).collect();
+            format!(
+                "{first_line}
+{}",
+                rest.join(
+                    "
+"
+                )
+            )
+        } else {
+            format::format_report_compact(&display_report, cfg.min_overall_score)
+        };
 
-    let passed = format::check_passes_gate(&report, cfg.min_overall_score);
+    let _ = &mut full_report;
+
     let rendered = match opts.format {
         args::OutputFormat::Compact => {
             let header = format!(
@@ -284,8 +290,8 @@ fn run_compose(opts: args::ComposeOptions, cwd: &Path) -> CliExecution {
                 composed.applied_contracts.len()
             );
             format!(
-                "{header}\n{}",
-                format::format_report_compact(&report, cfg.min_overall_score)
+                "{header}
+{compact_body}"
             )
         }
         args::OutputFormat::Json => {
@@ -295,7 +301,7 @@ fn run_compose(opts: args::ComposeOptions, cwd: &Path) -> CliExecution {
                 .as_object()
                 .map(|s| s.to_vec())
                 .unwrap_or_default();
-            let rep_val = trench_core::json::JsonValue::parse(&report.to_json())
+            let rep_val = trench_core::json::JsonValue::parse(&display_report.to_json())
                 .unwrap_or(trench_core::json::JsonValue::Null);
             base_entries.push(("passed".into(), trench_core::json::JsonValue::Bool(passed)));
             base_entries.push(("report".into(), rep_val));
@@ -708,5 +714,25 @@ mod tests {
         let bad_exec = execute_cli(&vec_str(&["compose", "slop.json"]), &sb.dir);
         assert_eq!(bad_exec.exit_code, 2);
         assert!(bad_exec.stderr.contains("zero-prose violation"));
+
+        let existing_html = sb.dir.join("existing.html");
+        std::fs::write(&existing_html, "<html>ORIGINAL</html>").expect("seed existing.html");
+        let bad_cfg_exec = execute_cli(
+            &vec_str(&[
+                "compose",
+                "ui.json",
+                "--verify",
+                "--out",
+                "existing.html",
+                "--config",
+                "missing.toml",
+            ]),
+            &sb.dir,
+        );
+        assert_eq!(bad_cfg_exec.exit_code, 2);
+        assert_eq!(
+            std::fs::read_to_string(&existing_html).expect("read existing.html"),
+            "<html>ORIGINAL</html>"
+        );
     }
 }

@@ -237,13 +237,13 @@ pub fn builtin_components() -> Vec<ComponentMeta> {
         ComponentMeta {
             id: "data_table",
             category: "data",
-            summary: "Bounded horizontal-scroll ledger table preserving >=56px column legibility on mobile.",
+            summary: "Responsive self-labeled ledger grid preserving header-value pairing and >=56px column width across mobile and desktop.",
             recommended_tags: &["dense-ops", "editorial", "terminal-tui", "civic-jp"],
             required_slots: &["columns", "rows"],
             optional_slots: &["title"],
             spatial_contracts: &[
-                "overflow-x:auto wrapper prevents root 390px overflow and <56px column crush",
-                "zero display:none toggling across viewports prevents dropped-element faults",
+                "each cell pairs its column label directly above its value so 2-col mobile wrap never misaligns headers",
+                "validates exact column count per row and formats string, number, and boolean cells cleanly",
             ],
         },
         ComponentMeta {
@@ -458,7 +458,7 @@ pub fn compose_from_json_value(
         let norm_comp = comp_id.to_ascii_lowercase().replace('-', "_");
         match norm_comp.as_str() {
             "top_nav" => {
-                let rendered = render_top_nav(idx, slots, &pack)?;
+                let rendered = render_top_nav(idx, sections_arr.len(), slots, &pack)?;
                 if idx == 0 && pack.archetype != LayoutArchetype::BentoPop {
                     top_bar_html.push_str(&rendered);
                 } else {
@@ -603,16 +603,23 @@ fn card_tint_style(pack: &StylePack, item_idx: usize) -> String {
     }
 }
 
-fn render_top_nav(sec_idx: usize, slots: &JsonValue, pack: &StylePack) -> Result<String, String> {
+fn render_top_nav(
+    sec_idx: usize,
+    total_sections: usize,
+    slots: &JsonValue,
+    pack: &StylePack,
+) -> Result<String, String> {
     let brand = req_str(sec_idx, "top_nav", slots, "brand")?;
     let badge = opt_str(slots, "badge");
     let cta = opt_str(slots, "cta");
 
+    let candidate_targets: Vec<usize> = (0..total_sections).filter(|&i| i != sec_idx).collect();
+
     let mut nav_items = String::new();
     if let Some(links) = slots.get("links").and_then(JsonValue::as_array) {
         for (l_idx, item) in links.iter().enumerate() {
-            let (label, active) = if let Some(s) = item.as_str() {
-                (s.trim().to_string(), l_idx == 0)
+            let (label, active, explicit_target) = if let Some(s) = item.as_str() {
+                (s.trim().to_string(), l_idx == 0, None)
             } else {
                 let lbl = opt_str(item, "label").ok_or_else(|| {
                     format!("sections[{sec_idx}] (top_nav) links[{l_idx}] requires 'label'")
@@ -621,15 +628,38 @@ fn render_top_nav(sec_idx: usize, slots: &JsonValue, pack: &StylePack) -> Result
                     .get("active")
                     .and_then(JsonValue::as_bool)
                     .unwrap_or(false);
-                (lbl, act)
+                let tgt = match item.get("target_section") {
+                    None | Some(JsonValue::Null) => None,
+                    Some(v) => {
+                        let idx = v.as_usize().ok_or_else(|| {
+                            format!(
+                                "sections[{sec_idx}] (top_nav) links[{l_idx}].target_section must be a valid section index"
+                            )
+                        })?;
+                        if idx >= total_sections {
+                            return Err(format!(
+                                "sections[{sec_idx}] (top_nav) links[{l_idx}].target_section={idx} out of range (total sections: {total_sections})"
+                            ));
+                        }
+                        Some(idx)
+                    }
+                };
+                (lbl, act, tgt)
             };
+            let resolved_sec = explicit_target.unwrap_or_else(|| {
+                if candidate_targets.is_empty() {
+                    sec_idx
+                } else {
+                    candidate_targets[l_idx.min(candidate_targets.len() - 1)]
+                }
+            });
             let cls = if active {
                 "tc-nav-link tc-nav-link--active"
             } else {
                 "tc-nav-link"
             };
             nav_items.push_str(&format!(
-                "<a class=\"{cls}\" href=\"#sec-{l_idx}\">{}</a>",
+                "<a class=\"{cls}\" href=\"#sec-{resolved_sec}\">{}</a>",
                 escape_html(&label)
             ));
         }
@@ -654,12 +684,12 @@ fn render_top_nav(sec_idx: usize, slots: &JsonValue, pack: &StylePack) -> Result
 
     if sec_idx == 0 && pack.archetype != LayoutArchetype::BentoPop {
         Ok(format!(
-            "  <header class=\"tc-topbar\" data-testid=\"sec-{sec_idx}-top-nav\">\n    <div class=\"tc-topbar-inner\">\n      <div class=\"tc-brand-row\"><span class=\"tc-brand-title\">{}</span>{badge_html}</div>\n      {actions_html}\n    </div>\n  </header>",
+            "  <header id=\"sec-{sec_idx}\" class=\"tc-topbar\" data-testid=\"sec-{sec_idx}-top-nav\">\n    <div class=\"tc-topbar-inner\">\n      <div class=\"tc-brand-row\"><span class=\"tc-brand-title\">{}</span>{badge_html}</div>\n      {actions_html}\n    </div>\n  </header>",
             escape_html(&brand)
         ))
     } else {
         Ok(format!(
-            "    <header class=\"tc-surface tc-nav-card\" data-testid=\"sec-{sec_idx}-top-nav\">\n      <div class=\"tc-brand-row\"><span class=\"tc-brand-title\">{}</span>{badge_html}</div>\n      {actions_html}\n    </header>",
+            "    <header id=\"sec-{sec_idx}\" class=\"tc-surface tc-nav-card\" data-testid=\"sec-{sec_idx}-top-nav\">\n      <div class=\"tc-brand-row\"><span class=\"tc-brand-title\">{}</span>{badge_html}</div>\n      {actions_html}\n    </header>",
             escape_html(&brand)
         ))
     }
@@ -699,7 +729,7 @@ fn render_notice_banner(sec_idx: usize, slots: &JsonValue) -> Result<String, Str
     }
 
     Ok(format!(
-        "    <section class=\"tc-banner tc-banner--{tone}\" data-testid=\"sec-{sec_idx}-notice-banner\">{inner}</section>"
+        "    <section class=\"tc-banner tc-banner--{tone}\" id=\"sec-{sec_idx}\" data-testid=\"sec-{sec_idx}-notice-banner\">{inner}</section>"
     ))
 }
 
@@ -749,11 +779,11 @@ fn render_hero_header(
 
     if actions.is_empty() {
         Ok(format!(
-            "    <section class=\"{hero_cls} tc-hero--single\" data-testid=\"sec-{sec_idx}-hero-header\">\n      <div class=\"tc-stack-sm\">{copy}</div>\n    </section>"
+            "    <section class=\"{hero_cls} tc-hero--single\" id=\"sec-{sec_idx}\" data-testid=\"sec-{sec_idx}-hero-header\">\n      <div class=\"tc-stack-sm\">{copy}</div>\n    </section>"
         ))
     } else {
         Ok(format!(
-            "    <section class=\"{hero_cls}\" data-testid=\"sec-{sec_idx}-hero-header\">\n      <div class=\"tc-stack-sm\">{copy}</div>\n      <div class=\"tc-actions\">{actions}</div>\n    </section>"
+            "    <section class=\"{hero_cls}\" id=\"sec-{sec_idx}\" data-testid=\"sec-{sec_idx}-hero-header\">\n      <div class=\"tc-stack-sm\">{copy}</div>\n      <div class=\"tc-actions\">{actions}</div>\n    </section>"
         ))
     }
 }
@@ -814,7 +844,7 @@ fn render_filter_bar(sec_idx: usize, slots: &JsonValue) -> Result<String, String
     }
 
     Ok(format!(
-        "    <section class=\"tc-surface tc-toolbar\" data-testid=\"sec-{sec_idx}-filter-bar\">{controls}</section>"
+        "    <section class=\"tc-surface tc-toolbar\" id=\"sec-{sec_idx}\" data-testid=\"sec-{sec_idx}-filter-bar\">{controls}</section>"
     ))
 }
 
@@ -897,17 +927,15 @@ fn render_kpi_grid(
             "danger" | "down" | "error" => "tc-pill tc-pill--danger",
             _ => "tc-pill",
         };
-        let delta_row = if any_delta {
-            let txt = kpi.delta.as_deref().unwrap_or("Stable");
-            format!(
-                "<div><span class=\"{pill_cls}\">{}</span></div>",
+        let delta_row = match kpi.delta.as_deref() {
+            Some(txt) => format!(
+                "<div style=\"grid-row: 3;\"><span class=\"{pill_cls}\">{}</span></div>",
                 escape_html(txt)
-            )
-        } else {
-            String::new()
+            ),
+            None => String::new(),
         };
         cards.push_str(&format!(
-            "<article class=\"tc-surface {span_cls}\"{tint_attr}><div class=\"tc-kpi-label\">{}</div><div class=\"tc-kpi-val\">{}</div>{delta_row}</article>",
+            "<article class=\"tc-surface {span_cls}\"{tint_attr}><div class=\"tc-kpi-label\" style=\"grid-row: 1;\">{}</div><div class=\"tc-kpi-val\" style=\"grid-row: 2;\">{}</div>{delta_row}</article>",
             escape_html(&kpi.label),
             escape_html(&kpi.value)
         ));
@@ -919,7 +947,7 @@ fn render_kpi_grid(
     };
 
     Ok(format!(
-        "    <section class=\"tc-section-block\" data-testid=\"sec-{sec_idx}-kpi-grid\">{heading_html}<div class=\"tc-kpi-grid tc-cols-{cols}\">{cards}</div></section>"
+        "    <section class=\"tc-section-block\" id=\"sec-{sec_idx}\" data-testid=\"sec-{sec_idx}-kpi-grid\">{heading_html}<div class=\"tc-kpi-grid tc-cols-{cols}\">{cards}</div></section>"
     ))
 }
 
@@ -998,21 +1026,25 @@ fn render_feature_grid(
     for (i_idx, feat) in parsed.iter().enumerate() {
         let tint_attr = card_tint_style(pack, i_idx);
         let mut inner = String::new();
-        if any_badge {
-            let b = feat.badge.as_deref().unwrap_or("Module");
+        let title_row = 1 + usize::from(any_badge);
+        let body_row = title_row + 1;
+        let meta_row = body_row + 1;
+        if let Some(b) = feat.badge.as_deref() {
             inner.push_str(&format!(
-                "<div><span class=\"tc-pill\">{}</span></div>",
+                "<div style=\"grid-row: 1;\"><span class=\"tc-pill\">{}</span></div>",
                 escape_html(b)
             ));
         }
         inner.push_str(&format!(
-            "<h3 class=\"tc-h3\">{}</h3><p class=\"tc-body\">{}</p>",
+            "<h3 class=\"tc-h3\" style=\"grid-row: {title_row};\">{}</h3><p class=\"tc-body\" style=\"grid-row: {body_row};\">{}</p>",
             escape_html(&feat.title),
             escape_html(&feat.body)
         ));
-        if any_meta {
-            let m = feat.meta.as_deref().unwrap_or("Verified");
-            inner.push_str(&format!("<div class=\"tc-meta\">{}</div>", escape_html(m)));
+        if let Some(m) = feat.meta.as_deref() {
+            inner.push_str(&format!(
+                "<div class=\"tc-meta\" style=\"grid-row: {meta_row};\">{}</div>",
+                escape_html(m)
+            ));
         }
         cards.push_str(&format!(
             "<article class=\"tc-surface {span_cls}\"{tint_attr}>{inner}</article>"
@@ -1025,7 +1057,7 @@ fn render_feature_grid(
     };
 
     Ok(format!(
-        "    <section class=\"tc-section-block\" data-testid=\"sec-{sec_idx}-feature-grid\">{heading_html}<div class=\"tc-feature-grid tc-cols-{cols}\">{cards}</div></section>"
+        "    <section class=\"tc-section-block\" id=\"sec-{sec_idx}\" data-testid=\"sec-{sec_idx}-feature-grid\">{heading_html}<div class=\"tc-feature-grid tc-cols-{cols}\">{cards}</div></section>"
     ))
 }
 
@@ -1128,8 +1160,30 @@ fn render_record_list(
     };
 
     Ok(format!(
-        "    <section class=\"tc-surface tc-stack-md\" data-testid=\"sec-{sec_idx}-record-list\">{heading_html}<div class=\"tc-record-list\">{rows_html}</div></section>"
+        "    <section class=\"tc-surface tc-stack-md\" id=\"sec-{sec_idx}\" data-testid=\"sec-{sec_idx}-record-list\">{heading_html}<div class=\"tc-record-list\">{rows_html}</div></section>"
     ))
+}
+
+fn format_table_cell(
+    sec_idx: usize,
+    r_idx: usize,
+    c_idx: usize,
+    val: &JsonValue,
+) -> Result<String, String> {
+    match val {
+        JsonValue::Str(s) => Ok(s.trim().to_string()),
+        JsonValue::Number(n) if n.is_finite() => {
+            if n.fract() == 0.0 && n.abs() < 1e15 {
+                Ok(format!("{}", *n as i64))
+            } else {
+                Ok(format!("{n}"))
+            }
+        }
+        JsonValue::Bool(b) => Ok(b.to_string()),
+        _ => Err(format!(
+            "sections[{sec_idx}] (data_table) rows[{r_idx}][{c_idx}] must be a string, number, or boolean"
+        )),
+    }
 }
 
 fn render_data_table(sec_idx: usize, slots: &JsonValue) -> Result<String, String> {
@@ -1148,32 +1202,42 @@ fn render_data_table(sec_idx: usize, slots: &JsonValue) -> Result<String, String
         .ok_or_else(|| format!("sections[{sec_idx}] (data_table) requires 'rows' array"))?;
 
     let col_count = cols.len();
-    let grid_cls = format!("tc-ledger-row tc-tcols-{col_count}");
-
-    let mut head_cells = String::new();
+    let mut headers = Vec::with_capacity(col_count);
     for (c_idx, col) in cols.iter().enumerate() {
-        let label = col.as_str().ok_or_else(|| {
-            format!("sections[{sec_idx}] (data_table) columns[{c_idx}] must be a string")
-        })?;
-        head_cells.push_str(&format!(
-            "<div class=\"tc-ledger-th tc-wrap-anywhere\" role=\"columnheader\">{}</div>",
-            escape_html(label.trim())
-        ));
+        let label = col
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                format!(
+                    "sections[{sec_idx}] (data_table) columns[{c_idx}] must be a non-empty string"
+                )
+            })?;
+        headers.push(label.to_string());
     }
+
+    let grid_cls = format!("tc-ledger-row tc-tcols-{col_count}");
 
     let mut body_rows = String::new();
     for (r_idx, row_val) in rows.iter().enumerate() {
         let cells = row_val.as_array().ok_or_else(|| {
             format!(
-                "sections[{sec_idx}] (data_table) rows[{r_idx}] must be an array of cell strings"
+                "sections[{sec_idx}] (data_table) rows[{r_idx}] must be an array of {col_count} cells"
             )
         })?;
+        if cells.len() != col_count {
+            return Err(format!(
+                "sections[{sec_idx}] (data_table) rows[{r_idx}] has {} cells, expected {col_count} matching 'columns'",
+                cells.len()
+            ));
+        }
         let mut row_cells = String::new();
-        for c_idx in 0..col_count {
-            let cell_text = cells.get(c_idx).and_then(JsonValue::as_str).unwrap_or("—");
+        for (c_idx, cell_val) in cells.iter().enumerate() {
+            let cell_text = format_table_cell(sec_idx, r_idx, c_idx, cell_val)?;
             row_cells.push_str(&format!(
-                "<div class=\"tc-ledger-td tc-wrap-anywhere\" role=\"cell\">{}</div>",
-                escape_html(cell_text.trim())
+                "<div class=\"tc-ledger-cell\" role=\"cell\"><div class=\"tc-kpi-label tc-wrap-anywhere\">{}</div><div class=\"tc-ledger-td tc-wrap-anywhere\">{}</div></div>",
+                escape_html(&headers[c_idx]),
+                escape_html(&cell_text)
             ));
         }
         body_rows.push_str(&format!(
@@ -1187,7 +1251,7 @@ fn render_data_table(sec_idx: usize, slots: &JsonValue) -> Result<String, String
     };
 
     Ok(format!(
-        "    <section class=\"tc-surface tc-stack-md\" data-testid=\"sec-{sec_idx}-data-table\">{heading_html}<div class=\"tc-ledger\" role=\"table\"><div class=\"{grid_cls} tc-ledger-head\" role=\"row\">{head_cells}</div>{body_rows}</div></section>"
+        "    <section id=\"sec-{sec_idx}\" class=\"tc-surface tc-stack-md\" data-testid=\"sec-{sec_idx}-data-table\">{heading_html}<div class=\"tc-ledger\" role=\"table\">{body_rows}</div></section>"
     ))
 }
 
@@ -1269,14 +1333,15 @@ fn render_form_section(
             } else {
                 "tc-field tc-subcard--2"
             };
-            let hint_html = if any_hint {
-                let h = f.hint.as_deref().unwrap_or("Standard format");
-                format!("<div class=\"tc-meta\">{}</div>", escape_html(h))
-            } else {
-                String::new()
+            let hint_html = match f.hint.as_deref() {
+                Some(h) => format!(
+                    "<div class=\"tc-meta\" style=\"grid-row: 3;\">{}</div>",
+                    escape_html(h)
+                ),
+                None => String::new(),
             };
             fields_html.push_str(&format!(
-                "<div class=\"{span_cls}\"><label class=\"tc-label\" for=\"{input_id}\">{}</label><input id=\"{input_id}\" class=\"tc-input\" type=\"text\" value=\"{}\" readonly>{hint_html}</div>",
+                "<div class=\"{span_cls}\"><label class=\"tc-label\" style=\"grid-row: 1;\" for=\"{input_id}\">{}</label><input id=\"{input_id}\" class=\"tc-input\" style=\"grid-row: 2;\" type=\"text\" value=\"{}\" readonly>{hint_html}</div>",
                 escape_html(&f.label),
                 escape_html(&f.value)
             ));
@@ -1314,7 +1379,7 @@ fn render_form_section(
     };
 
     Ok(format!(
-        "    <section class=\"tc-surface tc-stack-md\" data-testid=\"sec-{sec_idx}-form-section\">{header}<div class=\"tc-form-grid\">{fields_html}</div>{actions_block}</section>"
+        "    <section class=\"tc-surface tc-stack-md\" id=\"sec-{sec_idx}\" data-testid=\"sec-{sec_idx}-form-section\">{header}<div class=\"tc-form-grid\">{fields_html}</div>{actions_block}</section>"
     ))
 }
 
@@ -1386,7 +1451,7 @@ fn render_key_value_panel(
     };
 
     Ok(format!(
-        "    <section class=\"tc-surface tc-stack-md\" data-testid=\"sec-{sec_idx}-key-value-panel\">{heading_html}<div class=\"{grid_cls}\">{entries_html}</div></section>"
+        "    <section class=\"tc-surface tc-stack-md\" id=\"sec-{sec_idx}\" data-testid=\"sec-{sec_idx}-key-value-panel\">{heading_html}<div class=\"{grid_cls}\">{entries_html}</div></section>"
     ))
 }
 
@@ -1436,7 +1501,7 @@ fn render_step_timeline(sec_idx: usize, slots: &JsonValue) -> Result<String, Str
     };
 
     Ok(format!(
-        "    <section class=\"tc-surface tc-stack-md\" data-testid=\"sec-{sec_idx}-step-timeline\">{heading_html}<div class=\"tc-step-list\">{rows}</div></section>"
+        "    <section class=\"tc-surface tc-stack-md\" id=\"sec-{sec_idx}\" data-testid=\"sec-{sec_idx}-step-timeline\">{heading_html}<div class=\"tc-step-list\">{rows}</div></section>"
     ))
 }
 
@@ -1474,11 +1539,11 @@ fn render_callout_footer(sec_idx: usize, slots: &JsonValue) -> Result<String, St
 
     if actions.is_empty() {
         Ok(format!(
-            "    <footer class=\"tc-surface tc-callout tc-callout--single\" data-testid=\"sec-{sec_idx}-callout-footer\"><div class=\"tc-stack-xs\">{copy}</div></footer>"
+            "    <footer class=\"tc-surface tc-callout tc-callout--single\" id=\"sec-{sec_idx}\" data-testid=\"sec-{sec_idx}-callout-footer\"><div class=\"tc-stack-xs\">{copy}</div></footer>"
         ))
     } else {
         Ok(format!(
-            "    <footer class=\"tc-surface tc-callout\" data-testid=\"sec-{sec_idx}-callout-footer\"><div class=\"tc-stack-xs\">{copy}</div><div class=\"tc-actions\">{actions}</div></footer>"
+            "    <footer class=\"tc-surface tc-callout\" id=\"sec-{sec_idx}\" data-testid=\"sec-{sec_idx}-callout-footer\"><div class=\"tc-stack-xs\">{copy}</div><div class=\"tc-actions\">{actions}</div></footer>"
         ))
     }
 }
@@ -1938,14 +2003,17 @@ fn build_stylesheet(pack: &StylePack) -> String {
     .tc-ledger-row {{
       display: grid;
       column-gap: 12px;
-      row-gap: 8px;
+      row-gap: 12px;
       padding: 12px 16px;
       background: var(--tc-surface-alt);
       border-radius: var(--tc-radius-ctrl);
-      align-items: center;
+      align-items: start;
     }}
-    .tc-ledger-head {{
-      border-bottom: var(--tc-rule-w) solid var(--tc-border);
+    .tc-ledger-cell {{
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+      min-width: 0;
     }}
     .tc-tcols-2 {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
     .tc-tcols-3 {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }}
@@ -2116,6 +2184,11 @@ fn build_stylesheet(pack: &StylePack) -> String {
         grid-row: auto;
         grid-template-rows: none;
         row-gap: 8px;
+      }}
+      .tc-subcard--2 > *,
+      .tc-subcard--3 > *,
+      .tc-subcard--4 > * {{
+        grid-row: auto !important;
       }}
     }}"#,
         bg = pack.bg,
@@ -2301,5 +2374,59 @@ mod tests {
         assert!(doc.html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert_eq!(doc.applied_contracts.len(), 3);
         assert!(doc.html.contains("role=\"textbox\""));
+    }
+
+    #[test]
+    fn nav_links_resolve_to_existing_section_ids_and_optional_slots_never_fabricate_text() {
+        let spec = r#"{
+            "sections": [
+                {"component": "top_nav", "slots": {"brand": "Brand", "links": ["Hero", "Metrics", "Table"]}},
+                {"component": "hero_header", "slots": {"title": "Heading"}},
+                {"component": "kpi_grid", "slots": {"items": [
+                    {"label": "Sales", "value": "100", "delta": "+10%"},
+                    {"label": "Error Rate", "value": "0.01%"}
+                ]}},
+                {"component": "feature_grid", "slots": {"items": [
+                    {"badge": "NEW", "title": "Feature A", "body": "Desc A", "meta": "v1"},
+                    {"title": "Feature B", "body": "Desc B"}
+                ]}},
+                {"component": "data_table", "slots": {
+                    "columns": ["Item", "Stock", "Active"],
+                    "rows": [["Pen", 24, true]]
+                }}
+            ]
+        }"#;
+        let doc = compose_from_json_str(spec, &ComposeOptions::default()).expect("compose");
+        assert!(doc.html.contains(r##"href="#sec-1""##));
+        assert!(doc.html.contains(r##"href="#sec-2""##));
+        assert!(doc.html.contains(r##"href="#sec-3""##));
+        assert!(doc.html.contains(r##"id="sec-1""##));
+        assert!(doc.html.contains(r##"id="sec-2""##));
+        assert!(doc.html.contains(r##"id="sec-3""##));
+        assert!(!doc.html.contains("Stable"));
+        assert!(!doc.html.contains("Module"));
+        assert!(!doc.html.contains("Verified"));
+        assert!(doc.html.contains(">24<"));
+        assert!(doc.html.contains(">true<"));
+
+        let bad_table = r#"{
+            "sections": [
+                {"component": "data_table", "slots": {
+                    "columns": ["A", "B"],
+                    "rows": [["only_one"]]
+                }}
+            ]
+        }"#;
+        assert!(compose_from_json_str(bad_table, &ComposeOptions::default()).is_err());
+
+        let semitransparent_custom = r##"{
+            "custom_pack": {"primary_bg": "#ffffff", "primary_fg": "rgba(0, 0, 0, 0.99)"},
+            "sections": [{"component": "hero_header", "slots": {"title": "AlphaCheck"}}]
+        }"##;
+        assert!(
+            compose_from_json_str(semitransparent_custom, &ComposeOptions::default())
+                .expect_err("must reject alpha 0.99")
+                .contains("alpha == 1.0")
+        );
     }
 }

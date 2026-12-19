@@ -149,6 +149,34 @@ fn handle_trench_compose(args: &JsonValue, store: &mut SessionStore) -> JsonValu
         Some(_) => return make_tool_result_error("parameter 'tag' must be a string"),
     };
 
+    let out_path = match args.get("out_path") {
+        None | Some(JsonValue::Null) => None,
+        Some(JsonValue::Str(s)) if !s.trim().is_empty() => Some(s.trim()),
+        Some(JsonValue::Str(_)) => None,
+        Some(_) => return make_tool_result_error("parameter 'out_path' must be a string"),
+    };
+
+    let include_html = match args.get("include_html") {
+        None | Some(JsonValue::Null) => out_path.is_none(),
+        Some(JsonValue::Bool(b)) => *b,
+        Some(_) => return make_tool_result_error("parameter 'include_html' must be a boolean"),
+    };
+
+    let verify = match args.get("verify") {
+        None | Some(JsonValue::Null) => false,
+        Some(JsonValue::Bool(b)) => *b,
+        Some(_) => return make_tool_result_error("parameter 'verify' must be a boolean"),
+    };
+
+    let verify_cfg = if verify {
+        match build_config_from_args(args) {
+            Ok(c) => Some(c),
+            Err(msg) => return make_tool_result_error(&msg),
+        }
+    } else {
+        None
+    };
+
     let compose_opts = trench_core::compose::ComposeOptions {
         pack_override,
         tag_override,
@@ -191,12 +219,6 @@ fn handle_trench_compose(args: &JsonValue, store: &mut SessionStore) -> JsonValu
         Err(msg) => return make_tool_result_error(&msg),
     };
 
-    let out_path = args
-        .get("out_path")
-        .and_then(JsonValue::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-
     if let Some(path_str) = out_path {
         let p = std::path::Path::new(path_str);
         if let Some(parent) = p.parent() {
@@ -213,55 +235,20 @@ fn handle_trench_compose(args: &JsonValue, store: &mut SessionStore) -> JsonValu
         }
     }
 
-    let include_html = args
-        .get("include_html")
-        .and_then(JsonValue::as_bool)
-        .unwrap_or_else(|| out_path.is_none());
-
-    let verify = args
-        .get("verify")
-        .and_then(JsonValue::as_bool)
-        .unwrap_or(false);
-
-    if !verify {
+    let Some(cfg) = verify_cfg else {
         let payload = doc.to_json_value(include_html, out_path);
         return make_tool_result_ok(&payload);
-    }
-
-    let cfg = match build_config_from_args(args) {
-        Ok(c) => c,
-        Err(msg) => return make_tool_result_error(&msg),
     };
 
-    let mut temp_path: Option<std::path::PathBuf> = None;
+    let mut eval_cfg = cfg.clone();
+    eval_cfg.max_faults = usize::MAX;
+
     let target_for_eval = match out_path {
         Some(p) => p.to_string(),
-        None => {
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0);
-            let tmp = std::env::temp_dir().join(format!(
-                "trench-mcp-compose-{}-{nanos}.html",
-                std::process::id()
-            ));
-            if let Err(e) = std::fs::write(&tmp, &doc.html) {
-                return make_tool_result_error(&format!(
-                    "failed to stage composed HTML for verification: {e}"
-                ));
-            }
-            let s = tmp.to_string_lossy().to_string();
-            temp_path = Some(tmp);
-            s
-        }
+        None => trench_core::capture::loader::inline_html_to_data_url(&doc.html),
     };
 
-    let eval_res = trench_core::evaluate_target(&target_for_eval, &cfg);
-    if let Some(tmp) = temp_path {
-        let _ = std::fs::remove_file(tmp);
-    }
-
-    let mut report = match eval_res {
+    let mut report = match trench_core::evaluate_target(&target_for_eval, &eval_cfg) {
         Ok(mut rep) => {
             rep.target_source = out_path
                 .map(ToOwned::to_owned)
@@ -1608,5 +1595,51 @@ mod tests {
             .and_then(JsonValue::as_str)
             .unwrap_or("")
             .contains("<!DOCTYPE html>"));
+
+        let preserve_file =
+            std::env::temp_dir().join(format!("trench-mcp-preserve-{}.html", std::process::id()));
+        std::fs::write(&preserve_file, "<html>KEEP</html>").expect("seed preserve_file");
+        let bad_verify_params = JsonValue::Object(vec![
+            ("name".into(), JsonValue::Str("trench_compose".into())),
+            (
+                "arguments".into(),
+                JsonValue::Object(vec![
+                    (
+                        "spec".into(),
+                        JsonValue::parse(spec_str).expect("parse spec again"),
+                    ),
+                    (
+                        "out_path".into(),
+                        JsonValue::Str(preserve_file.to_string_lossy().to_string()),
+                    ),
+                    ("verify".into(), JsonValue::Bool(true)),
+                    ("min_score".into(), JsonValue::Number(1.5)),
+                ]),
+            ),
+        ]);
+        let bad_res =
+            dispatch_tool_call(Some(&bad_verify_params), &mut store).expect("tool err payload");
+        let (is_bad_err, _) = extract_tool_payload(&bad_res);
+        assert!(is_bad_err);
+        assert_eq!(
+            std::fs::read_to_string(&preserve_file).expect("read preserve_file"),
+            "<html>KEEP</html>"
+        );
+        let _ = std::fs::remove_file(&preserve_file);
+
+        let fw_hex_spec = JsonValue::parse(
+            "{\"custom_pack\":{\"bg\":\"#ｆｆ\"},\"sections\":[{\"component\":\"hero_header\",\"slots\":{\"title\":\"T\"}}]}",
+        )
+        .expect("parse fw_hex_spec");
+        let fw_params = JsonValue::Object(vec![
+            ("name".into(), JsonValue::Str("trench_compose".into())),
+            (
+                "arguments".into(),
+                JsonValue::Object(vec![("spec".into(), fw_hex_spec)]),
+            ),
+        ]);
+        let fw_res = dispatch_tool_call(Some(&fw_params), &mut store).expect("fw hex err");
+        let (is_fw_err, _) = extract_tool_payload(&fw_res);
+        assert!(is_fw_err);
     }
 }

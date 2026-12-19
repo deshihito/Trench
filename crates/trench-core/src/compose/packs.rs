@@ -909,7 +909,7 @@ pub fn validate_style_pack(pack: &StylePack) -> Result<(), Vec<String>> {
 
 fn parse_opaque_color(label: &str, raw: &str, errors: &mut Vec<String>) -> Option<Rgba> {
     match Rgba::from_css_str(raw) {
-        Some(c) if c.a >= 0.99 => Some(c),
+        Some(c) if (c.a - 1.0).abs() <= f64::EPSILON => Some(c),
         Some(_) => {
             errors.push(format!(
                 "token '{label}' ('{raw}') must be an opaque color (alpha == 1.0)"

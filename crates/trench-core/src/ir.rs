@@ -39,6 +39,9 @@ impl Rgba {
             return Some(Self::TRANSPARENT);
         }
         if let Some(hex) = s.strip_prefix('#') {
+            if !hex.is_ascii() {
+                return None;
+            }
             return match hex.len() {
                 6 => {
                     let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
@@ -753,6 +756,13 @@ mod tests {
         assert_eq!(decoded.overall, 0.88);
         assert_eq!(decoded.faults.len(), 1);
         assert_eq!(decoded.faults[0].dim, DimensionKey::Alignment);
+    }
+
+    #[test]
+    fn from_css_str_rejects_multibyte_fullwidth_hex_without_panicking() {
+        assert_eq!(Rgba::from_css_str("#ｆｆ"), None);
+        assert_eq!(Rgba::from_css_str("#あ"), None);
+        assert_eq!(Rgba::from_css_str("#12345g"), None);
     }
 
     #[test]
