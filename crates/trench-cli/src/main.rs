@@ -73,6 +73,240 @@ fn execute_cli(raw_args: &[String], cwd: &Path) -> CliExecution {
         args::CliCommand::Version => CliExecution::ok(args::version_text()),
         args::CliCommand::Check(opts) => run_check(opts, cwd),
         args::CliCommand::Diff(opts) => run_diff(opts, cwd),
+        args::CliCommand::Catalog(opts) => run_catalog(opts, cwd),
+        args::CliCommand::Compose(opts) => run_compose(opts, cwd),
+    }
+}
+
+fn run_catalog(opts: args::CatalogOptions, cwd: &Path) -> CliExecution {
+    let payload = trench_core::compose::catalog_to_json_value(opts.tag.as_deref());
+    let pretty_json = payload.stringify_pretty(2);
+
+    if let Some(out_rel) = opts.out_path.as_deref() {
+        let out_file = resolve_path(cwd, out_rel);
+        if let Err(e) = write_json_file(&out_file, &pretty_json) {
+            return CliExecution::usage_or_runtime_err(e);
+        }
+    }
+
+    match opts.format {
+        args::OutputFormat::Json => CliExecution::ok(pretty_json),
+        args::OutputFormat::Compact => {
+            let packs = payload
+                .get("style_packs")
+                .and_then(trench_core::json::JsonValue::as_array)
+                .unwrap_or(&[]);
+            let comps = payload
+                .get("components")
+                .and_then(trench_core::json::JsonValue::as_array)
+                .unwrap_or(&[]);
+
+            let mut lines = Vec::new();
+            lines.push(format!(
+                "trench catalog | style_packs {} | regulated_components {}",
+                packs.len(),
+                comps.len()
+            ));
+            lines.push("style_packs:".to_string());
+            for p in packs {
+                let id = p.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                let arch = p.get("archetype").and_then(|v| v.as_str()).unwrap_or("");
+                let tags = p
+                    .get("tags")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|x| x.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    })
+                    .unwrap_or_default();
+                lines.push(format!("  {:<18} [{:<15}] tags: {tags}", id, arch));
+            }
+            lines.push("components:".to_string());
+            for c in comps {
+                let id = c.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                let cat = c.get("category").and_then(|v| v.as_str()).unwrap_or("");
+                let req = c
+                    .get("required_slots")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|x| x.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    })
+                    .unwrap_or_default();
+                lines.push(format!(
+                    "  {:<18} ({:<10}) required_slots: [{req}]",
+                    id, cat
+                ));
+            }
+            CliExecution::ok(lines.join("\n"))
+        }
+    }
+}
+
+fn run_compose(opts: args::ComposeOptions, cwd: &Path) -> CliExecution {
+    let spec_file = resolve_path(cwd, &opts.spec_path);
+    let raw_spec = match std::fs::read_to_string(&spec_file) {
+        Ok(s) => s,
+        Err(e) => {
+            return CliExecution::usage_or_runtime_err(format!(
+                "failed to read compose spec '{}': {e}",
+                opts.spec_path
+            ));
+        }
+    };
+
+    let compose_opts = trench_core::compose::ComposeOptions {
+        pack_override: opts.pack.clone(),
+        tag_override: opts.tag.clone(),
+    };
+
+    let composed = match trench_core::compose::compose_from_json_str(&raw_spec, &compose_opts) {
+        Ok(doc) => doc,
+        Err(e) => return CliExecution::usage_or_runtime_err(e),
+    };
+
+    let written_path = if let Some(out_rel) = opts.out_path.as_deref() {
+        let out_file = resolve_path(cwd, out_rel);
+        if let Some(parent) = out_file.parent() {
+            if !parent.as_os_str().is_empty() {
+                if let Err(e) = std::fs::create_dir_all(parent) {
+                    return CliExecution::usage_or_runtime_err(format!(
+                        "failed to create parent directory for '{}': {e}",
+                        out_file.display()
+                    ));
+                }
+            }
+        }
+        if let Err(e) = std::fs::write(&out_file, &composed.html) {
+            return CliExecution::usage_or_runtime_err(format!(
+                "failed to write '{}': {e}",
+                out_file.display()
+            ));
+        }
+        Some(out_file)
+    } else {
+        None
+    };
+
+    if !opts.verify {
+        return match opts.format {
+            args::OutputFormat::Json => {
+                let include_html = opts.out_path.is_none();
+                let payload = composed.to_json_value(include_html, opts.out_path.as_deref());
+                CliExecution::ok(payload.stringify_pretty(2))
+            }
+            args::OutputFormat::Compact => {
+                if let Some(out_rel) = opts.out_path.as_deref() {
+                    CliExecution::ok(format!(
+                        "[OK] trench compose | pack {} ({}) | sections {} | contracts {} | out: {out_rel}",
+                        composed.pack.id,
+                        composed.pack.archetype.as_str(),
+                        composed.section_count,
+                        composed.applied_contracts.len()
+                    ))
+                } else {
+                    CliExecution::ok(composed.html.trim_end().to_string())
+                }
+            }
+        };
+    }
+
+    let cfg = match load_merged_config(
+        cwd,
+        opts.config_path.as_deref(),
+        ConfigOverrides {
+            min_score: opts.min_score,
+            max_faults: opts.max_faults,
+            grid_px: opts.grid_px,
+            viewports: opts.viewports,
+        },
+    ) {
+        Ok(c) => c,
+        Err(e) => return CliExecution::usage_or_runtime_err(e),
+    };
+
+    let mut temp_verify_path: Option<PathBuf> = None;
+    let eval_path = match written_path.as_ref() {
+        Some(p) => p.clone(),
+        None => {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let tmp = std::env::temp_dir().join(format!(
+                "trench-compose-verify-{}-{nanos}.html",
+                std::process::id()
+            ));
+            if let Err(e) = std::fs::write(&tmp, &composed.html) {
+                return CliExecution::usage_or_runtime_err(format!(
+                    "failed to write temporary verification HTML: {e}"
+                ));
+            }
+            temp_verify_path = Some(tmp.clone());
+            tmp
+        }
+    };
+
+    let eval_res = trench_core::evaluate_target(&eval_path.to_string_lossy(), &cfg);
+    if let Some(tmp) = temp_verify_path {
+        let _ = std::fs::remove_file(tmp);
+    }
+
+    let mut report = match eval_res {
+        Ok(mut rep) => {
+            if let Some(out_rel) = opts.out_path.as_deref() {
+                rep.target_source = out_rel.to_string();
+            } else {
+                rep.target_source = format!("compose:{}", opts.spec_path);
+            }
+            rep
+        }
+        Err(e) => return CliExecution::usage_or_runtime_err(e),
+    };
+
+    if report.faults.len() > cfg.max_faults {
+        report.faults.truncate(cfg.max_faults);
+    }
+
+    let passed = format::check_passes_gate(&report, cfg.min_overall_score);
+    let rendered = match opts.format {
+        args::OutputFormat::Compact => {
+            let header = format!(
+                "[{}] trench compose --verify | pack {} ({}) | sections {} | contracts {}",
+                if passed { "PASS" } else { "FAIL" },
+                composed.pack.id,
+                composed.pack.archetype.as_str(),
+                composed.section_count,
+                composed.applied_contracts.len()
+            );
+            format!(
+                "{header}\n{}",
+                format::format_report_compact(&report, cfg.min_overall_score)
+            )
+        }
+        args::OutputFormat::Json => {
+            let include_html = opts.out_path.is_none();
+            let mut base_entries = composed
+                .to_json_value(include_html, opts.out_path.as_deref())
+                .as_object()
+                .map(|s| s.to_vec())
+                .unwrap_or_default();
+            let rep_val = trench_core::json::JsonValue::parse(&report.to_json())
+                .unwrap_or(trench_core::json::JsonValue::Null);
+            base_entries.push(("passed".into(), trench_core::json::JsonValue::Bool(passed)));
+            base_entries.push(("report".into(), rep_val));
+            trench_core::json::JsonValue::Object(base_entries).stringify_pretty(2)
+        }
+    };
+
+    if passed {
+        CliExecution::ok(rendered)
+    } else {
+        CliExecution::gate_failed(rendered)
     }
 }
 
@@ -437,5 +671,42 @@ mod tests {
             &sb.dir,
         );
         assert_eq!(missing_cfg.exit_code, 2);
+    }
+
+    #[test]
+    fn catalog_and_compose_commands_render_regulated_html_and_reject_raw_injection() {
+        let sb = TempSandbox::new();
+
+        let cat_exec = execute_cli(
+            &vec_str(&["catalog", "--tag", "seamless", "--json"]),
+            &sb.dir,
+        );
+        assert_eq!(cat_exec.exit_code, 0);
+        assert!(cat_exec.stdout.contains("seamless-fluid"));
+
+        let spec_payload = concat!(
+            "{",
+            "\"title\":\"CLI Composed Page\",",
+            "\"sections\":[",
+            "{\"component\":\"top_nav\",\"slots\":{\"brand\":\"Trench CLI\",\"cta\":\"Launch\"}},",
+            "{\"component\":\"hero_header\",\"slots\":{\"title\":\"Deterministic Regulated UI\"}}",
+            "]}"
+        );
+        std::fs::write(sb.dir.join("ui.json"), spec_payload).expect("write ui.json");
+
+        let comp_exec = execute_cli(
+            &vec_str(&["compose", "ui.json", "--tag", "pop", "--out", "out/ui.html"]),
+            &sb.dir,
+        );
+        assert_eq!(comp_exec.exit_code, 0);
+        assert!(comp_exec.stdout.contains("neobrutal-pop"));
+        let html = std::fs::read_to_string(sb.dir.join("out/ui.html")).expect("read out/ui.html");
+        assert!(html.contains("bento-pop"));
+
+        let bad_payload = "{\"raw_html\":\"<div>nope</div>\",\"sections\":[]}";
+        std::fs::write(sb.dir.join("slop.json"), bad_payload).expect("write slop.json");
+        let bad_exec = execute_cli(&vec_str(&["compose", "slop.json"]), &sb.dir);
+        assert_eq!(bad_exec.exit_code, 2);
+        assert!(bad_exec.stderr.contains("zero-prose violation"));
     }
 }

@@ -19,9 +19,9 @@ AI コーディングエージェントによる UI 実装には以下の構造�
 
 ## アーキテクチャ構成
 
-- **`crates/trench-core`**: Pure Rust `std` のみで実装された RFC 8259 JSON パーサ、RFC 6455 WebSocket クライアント、CDP `DOMSnapshot.captureSnapshot` カラム型デコーダ、ノイズ除去付き安定 CSS セレクタ逆引き生成器、STR 2D R-tree 空間インデックス、7 次元ベクトル評価エンジン。
-- **`crates/trench-cli` (`trench`)**: ローカル開発および CI 品質ゲート用の CLI（`trench check` / `trench diff`）。
-- **`crates/trench-mcp` (`trench-mcp`)**: MCP（`2024-11-05`）準拠の stdio JSON-RPC 2.0 サーバー。セッション内スナップショット履歴を保持し、`trench_evaluate` と `trench_diff` の2ツールで自律修正ループを駆動。
+- **`crates/trench-core`**: Pure Rust `std` のみで実装された RFC 8259 JSON パーサ、RFC 6455 WebSocket クライアント、CDP `DOMSnapshot.captureSnapshot` カラム型デコーダ、ノイズ除去付き安定 CSS セレクタ逆引き生成器、STR 2D R-tree 空間インデックス、7 次元ベクトル評価エンジン、およびゼロプローズ規制コンポーネント合成エンジン（`compose`）。
+- **`crates/trench-cli` (`trench`)**: ローカル開発・ゼロプローズ UI 合成・CI 品質ゲート用の CLI（`trench check` / `trench diff` / `trench catalog` / `trench compose`）。
+- **`crates/trench-mcp` (`trench-mcp`)**: MCP（`2024-11-05`）準拠の stdio JSON-RPC 2.0 サーバー。セッション内スナップショット履歴を保持し、`trench_evaluate`・`trench_diff`・`trench_catalog`・`trench_compose` の 4 ツールでゼロプローズ UI 合成と自律修正ループを駆動。
 - **`skills/trench-layout/SKILL.md`**: エージェントに「UI 実装 → `trench_evaluate` → `faults` 修正 → `trench_diff` で退行ゼロ確認」の4ステップを徹底させるポータブル Agent Skill。
 
 ## Trench Vector v1（7 次元評価ベクトル）と実機ベンチマーク
@@ -39,6 +39,29 @@ Headless Chromium 156 を用いたゴールデン UI フィクスチャ全 7 ペ
 | `05` **`density_balance`** | 2D 視覚重心偏り（中央寄せ漏れ）・過密／空白過多 | `0.38` (`0.15`) | `1.00` (`1.00`) | Slop `FAIL(1)` / Clean `PASS(0)` |
 | `06` **`legibility_affordance`** | 背景 alpha 合成 WCAG コントラスト・行長・最小タップ領域 | `0.06` (`0.04`) | `0.98` (`1.00`) | Slop `FAIL(1)` / Clean `PASS(0)` |
 | `07` **`responsive_stability`** | 3ビューポート横断の水平スクロール・要素脱落・順序逆転 | `0.10` (`0.12`) | `0.97` (`1.00`) | Slop `FAIL(1)` / Clean `PASS(0)` |
+
+## ゼロプローズ規制コンポーネント合成（`trench catalog` / `trench compose`）
+
+AI エージェントが生の HTML / CSS を直接記述する代わりに、**空間規制（WCAG AA `4.5:1` コントラスト・`4px` グリッド・CSS `subgrid` 横断軸整列・文字長に応じた自動カラム降格／折り返し昇格・最小タップ領域 `44px`）が組み込まれたコンポーネント定義**を UX タグで呼び出し、型付きスロット JSON のみを流し込むことで、最初から UI Slop が発生しない決定論的合成を提供します。
+
+- **生コード注入の完全遮断（Zero-Prose Enforcement）**: `raw_html`・`css`・`style`・`script` 等の生コードフィールドは合成時に拒否され、全スロット文字列は厳格に HTML エスケープされます。
+- **UX タグによる骨格アーキテクチャ切り替え**: 同一の JSON データに対して `--tag pop`（`bento-pop`）・`--tag seamless`（`seamless-fluid`）・`--tag editorial`（`editorial-ruled`）・`--tag dense-ops`（`dense-console`）・`--tag civic-jp`（`card-grid`）を切り替えるだけで、配色だけでなくコンポーネントの DOM / レイアウト骨格自体が変化し、全テーマが標準 3 ビューポート実測を合格します。
+- **カスタム規制オーバーライド（`custom_pack`）**: 色・角丸・枠線・余白を JSON でカスタマイズ可能であり、合成前バリデータがコントラスト不足や `4px` グリッド逸脱、`44px` 未満の操作領域を即座に検出・拒否します。
+
+### 同梱 MIT デザイナーズ・スタイルパック（全 10 種）
+
+| パック ID | 骨格アーキテクチャ | 代表 UX タグ | 由来・参照 OSS デザインシステム（MIT License） |
+| :--- | :--- | :--- | :--- |
+| `dads-civic-jp` | `card-grid` | `civic-jp`, `accessible`, `gov` | `digital-go-jp/design-system-example-components-html` |
+| `neobrutal-pop` | `bento-pop` | `pop`, `neobrutalism`, `bento` | `ekmas/neobrutalism-components` |
+| `retroui-yellow` | `bento-pop` | `retro-pop`, `poster`, `sharp` | `Logging-Stuff/RetroUI` |
+| `seamless-fluid` | `seamless-fluid` | `seamless`, `fluid`, `borderless` | `argyleink/open-props` |
+| `basecoat-luma` | `card-grid` | `soft-rounded`, `shadcn`, `saas` | `hunvreus/basecoat` (`luma`) |
+| `basecoat-sera` | `editorial-ruled` | `architectural`, `monochrome` | `hunvreus/basecoat` (`sera`) |
+| `basecoat-mira` | `dense-console` | `dense-ops`, `compact`, `ops` | `hunvreus/basecoat` (`mira`) |
+| `tufte-editorial` | `editorial-ruled` | `editorial`, `serif`, `academic` | `edwardtufte/tufte-css` |
+| `webtui-gruvbox` | `dense-console` | `terminal-tui`, `dark`, `cli` | `webtui/webtui` (`@webtui/theme-gruvbox`) |
+| `nes-8bit` | `bento-pop` | `retro-arcade`, `8bit`, `pixel` | `nostalgic-css/NES.css` |
 
 ## セットアップと使い方
 
@@ -65,6 +88,12 @@ trench check ./dist/index.html --min-score 0.85 --grid 8 --json --out baseline.j
 
 # CSS 修正後の改善量（Δv）と退行（has_regression）を検証
 trench diff baseline.json http://localhost:3000
+
+# UX タグで規制スタイルパックと 12 種のコンポーネントカタログを検索
+trench catalog --tag pop
+
+# 型付きスロット JSON から HTML を決定論的に合成し、同時に実ブラウザ 7 次元検証を実行
+trench compose spec.json --tag editorial --out ./dist/index.html --verify
 ```
 
 終了コードは `0`（合格 / 退行なし）、`1`（閾値未達 / `error` 残存 / 退行検出）、`2`（引数または実行時エラー）です。
@@ -84,9 +113,11 @@ trench diff baseline.json http://localhost:3000
 }
 ```
 
-MCP 経由では以下の 2 ツールが公開されます。
+MCP 経由では以下の 4 ツールが公開されます。
 - **`trench_evaluate`**: `target`（URL または HTML パス）を計測し、セッション内 `snapshot_id` と 7 次元ベクトル・上位 `faults` を返却します。
 - **`trench_diff`**: 修正後の `target` を直前のベースライン（または指定 `baseline_snapshot_id`）と比較し、次元別スコア増減・解消済み Fault・新規退行 Fault を返却します。
+- **`trench_catalog`**: UX タグ（`pop`・`seamless`・`editorial`・`dense-ops` 等）で MIT スタイルパックと規制コンポーネントのスロット仕様を検索します。
+- **`trench_compose`**: コンポーネント ID と型付きスロット JSON からゼロプローズ HTML を合成し、`verify: true` 指定時は実ブラウザ 7 次元検証と `snapshot_id` 記録までを一括実行します。
 
 ### 4. Agent Skill の導入
 

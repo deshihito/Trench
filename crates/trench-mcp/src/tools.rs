@@ -66,7 +66,12 @@ impl SessionStore {
 pub fn list_tools_payload() -> JsonValue {
     JsonValue::Object(vec![(
         "tools".into(),
-        JsonValue::Array(vec![evaluate_tool_schema(), diff_tool_schema()]),
+        JsonValue::Array(vec![
+            evaluate_tool_schema(),
+            diff_tool_schema(),
+            catalog_tool_schema(),
+            compose_tool_schema(),
+        ]),
     )])
 }
 
@@ -109,11 +114,201 @@ pub fn dispatch_tool_call(
     match tool_name {
         "trench_evaluate" => Ok(handle_trench_evaluate(args, store)),
         "trench_diff" => Ok(handle_trench_diff(args, store)),
+        "trench_catalog" => Ok(handle_trench_catalog(args)),
+        "trench_compose" => Ok(handle_trench_compose(args, store)),
         other => Err((
             INVALID_PARAMS_CODE,
-            format!("unknown tool '{other}' (expected 'trench_evaluate' or 'trench_diff')"),
+            format!(
+                "unknown tool '{other}' (expected 'trench_evaluate', 'trench_diff', 'trench_catalog', or 'trench_compose')"
+            ),
         )),
     }
+}
+
+fn handle_trench_catalog(args: &JsonValue) -> JsonValue {
+    let tag_filter = match args.get("tag") {
+        None | Some(JsonValue::Null) => None,
+        Some(JsonValue::Str(s)) => Some(s.as_str()),
+        Some(_) => return make_tool_result_error("parameter 'tag' must be a string"),
+    };
+    let catalog = trench_core::compose::catalog_to_json_value(tag_filter);
+    make_tool_result_ok(&catalog)
+}
+
+fn handle_trench_compose(args: &JsonValue, store: &mut SessionStore) -> JsonValue {
+    let pack_override = match args.get("pack") {
+        None | Some(JsonValue::Null) => None,
+        Some(JsonValue::Str(s)) if !s.trim().is_empty() => Some(s.trim().to_string()),
+        Some(JsonValue::Str(_)) => None,
+        Some(_) => return make_tool_result_error("parameter 'pack' must be a string"),
+    };
+    let tag_override = match args.get("tag") {
+        None | Some(JsonValue::Null) => None,
+        Some(JsonValue::Str(s)) if !s.trim().is_empty() => Some(s.trim().to_string()),
+        Some(JsonValue::Str(_)) => None,
+        Some(_) => return make_tool_result_error("parameter 'tag' must be a string"),
+    };
+
+    let compose_opts = trench_core::compose::ComposeOptions {
+        pack_override,
+        tag_override,
+    };
+
+    let composed = if let Some(spec_val) = args.get("spec") {
+        match spec_val {
+            JsonValue::Object(_) => {
+                trench_core::compose::compose_from_json_value(spec_val, &compose_opts)
+            }
+            JsonValue::Str(raw) => trench_core::compose::compose_from_json_str(raw, &compose_opts),
+            _ => {
+                return make_tool_result_error(
+                    "parameter 'spec' must be a JSON object or JSON string",
+                );
+            }
+        }
+    } else if let Some(spec_path) = args
+        .get("spec_path")
+        .and_then(JsonValue::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        match std::fs::read_to_string(spec_path) {
+            Ok(raw) => trench_core::compose::compose_from_json_str(&raw, &compose_opts),
+            Err(e) => {
+                return make_tool_result_error(&format!(
+                    "failed to read spec_path '{spec_path}': {e}"
+                ));
+            }
+        }
+    } else {
+        return make_tool_result_error(
+            "trench_compose requires 'spec' (object or JSON string) or 'spec_path'",
+        );
+    };
+
+    let doc = match composed {
+        Ok(d) => d,
+        Err(msg) => return make_tool_result_error(&msg),
+    };
+
+    let out_path = args
+        .get("out_path")
+        .and_then(JsonValue::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    if let Some(path_str) = out_path {
+        let p = std::path::Path::new(path_str);
+        if let Some(parent) = p.parent() {
+            if !parent.as_os_str().is_empty() {
+                if let Err(e) = std::fs::create_dir_all(parent) {
+                    return make_tool_result_error(&format!(
+                        "failed to create parent directory for '{path_str}': {e}"
+                    ));
+                }
+            }
+        }
+        if let Err(e) = std::fs::write(p, &doc.html) {
+            return make_tool_result_error(&format!("failed to write '{path_str}': {e}"));
+        }
+    }
+
+    let include_html = args
+        .get("include_html")
+        .and_then(JsonValue::as_bool)
+        .unwrap_or_else(|| out_path.is_none());
+
+    let verify = args
+        .get("verify")
+        .and_then(JsonValue::as_bool)
+        .unwrap_or(false);
+
+    if !verify {
+        let payload = doc.to_json_value(include_html, out_path);
+        return make_tool_result_ok(&payload);
+    }
+
+    let cfg = match build_config_from_args(args) {
+        Ok(c) => c,
+        Err(msg) => return make_tool_result_error(&msg),
+    };
+
+    let mut temp_path: Option<std::path::PathBuf> = None;
+    let target_for_eval = match out_path {
+        Some(p) => p.to_string(),
+        None => {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let tmp = std::env::temp_dir().join(format!(
+                "trench-mcp-compose-{}-{nanos}.html",
+                std::process::id()
+            ));
+            if let Err(e) = std::fs::write(&tmp, &doc.html) {
+                return make_tool_result_error(&format!(
+                    "failed to stage composed HTML for verification: {e}"
+                ));
+            }
+            let s = tmp.to_string_lossy().to_string();
+            temp_path = Some(tmp);
+            s
+        }
+    };
+
+    let eval_res = trench_core::evaluate_target(&target_for_eval, &cfg);
+    if let Some(tmp) = temp_path {
+        let _ = std::fs::remove_file(tmp);
+    }
+
+    let mut report = match eval_res {
+        Ok(mut rep) => {
+            rep.target_source = out_path
+                .map(ToOwned::to_owned)
+                .unwrap_or_else(|| format!("compose:{}", doc.pack.id));
+            rep
+        }
+        Err(msg) => return make_tool_result_error(&msg),
+    };
+
+    sort_faults_by_priority(&mut report.faults);
+    let total_faults = report.faults.len();
+    let error_count = report
+        .faults
+        .iter()
+        .filter(|f| f.severity == Severity::Error)
+        .count();
+    let passed = report.overall + 1e-9 >= cfg.min_overall_score && error_count == 0;
+    let snapshot_id = store.record_snapshot(report.clone());
+
+    let top_faults: Vec<JsonValue> = report
+        .faults
+        .iter()
+        .take(cfg.max_faults)
+        .map(SpatialFault::to_json_value)
+        .collect();
+
+    let mut fields = doc
+        .to_json_value(include_html, out_path)
+        .as_object()
+        .map(|s| s.to_vec())
+        .unwrap_or_default();
+    fields.push(("snapshot_id".into(), JsonValue::Str(snapshot_id)));
+    fields.push(("passed".into(), JsonValue::Bool(passed)));
+    fields.push(("overall".into(), JsonValue::Number(round2(report.overall))));
+    fields.push((
+        "min_score".into(),
+        JsonValue::Number(round2(cfg.min_overall_score)),
+    ));
+    fields.push(("vector".into(), report.vector.to_json_value()));
+    fields.push((
+        "total_faults".into(),
+        JsonValue::Number(total_faults as f64),
+    ));
+    fields.push(("error_count".into(), JsonValue::Number(error_count as f64)));
+    fields.push(("faults".into(), JsonValue::Array(top_faults)));
+
+    make_tool_result_ok(&JsonValue::Object(fields))
 }
 
 fn handle_trench_evaluate(args: &JsonValue, store: &mut SessionStore) -> JsonValue {
@@ -801,6 +996,155 @@ fn diff_tool_schema() -> JsonValue {
     ])
 }
 
+fn catalog_tool_schema() -> JsonValue {
+    JsonValue::Object(vec![
+        ("name".into(), JsonValue::Str("trench_catalog".into())),
+        (
+            "description".into(),
+            JsonValue::Str(
+                "Query MIT-calibrated designer style packs (by UX tag such as pop, seamless, editorial, dense-ops, civic-jp) and zero-prose regulated UI components with their required typed slots."
+                    .into(),
+            ),
+        ),
+        (
+            "inputSchema".into(),
+            JsonValue::Object(vec![
+                ("type".into(), JsonValue::Str("object".into())),
+                (
+                    "properties".into(),
+                    JsonValue::Object(vec![(
+                        "tag".into(),
+                        prop_schema(
+                            "string",
+                            "Optional UX tag filter (e.g. 'pop', 'seamless', 'editorial', 'dense-ops', 'civic-jp', 'terminal-tui', 'retro-arcade').",
+                        ),
+                    )]),
+                ),
+                ("additionalProperties".into(), JsonValue::Bool(false)),
+            ]),
+        ),
+    ])
+}
+
+fn compose_tool_schema() -> JsonValue {
+    JsonValue::Object(vec![
+        ("name".into(), JsonValue::Str("trench_compose".into())),
+        (
+            "description".into(),
+            JsonValue::Str(
+                "Deterministically compose zero-prose HTML/CSS from regulated component IDs and typed slot JSON (rejecting raw HTML/CSS injection and enforcing WCAG AA contrast, 4px rhythm, CSS subgrid alignment, and >=44px hit targets), with optional Headless Chromium 7D verification."
+                    .into(),
+            ),
+        ),
+        (
+            "inputSchema".into(),
+            JsonValue::Object(vec![
+                ("type".into(), JsonValue::Str("object".into())),
+                (
+                    "properties".into(),
+                    JsonValue::Object(vec![
+                        (
+                            "spec".into(),
+                            JsonValue::Object(vec![
+                                (
+                                    "description".into(),
+                                    JsonValue::Str(
+                                        "Compose specification object (or JSON string) containing title, optional pack/tag/custom_pack, and sections: [{ component, slots }]."
+                                            .into(),
+                                    ),
+                                ),
+                            ]),
+                        ),
+                        (
+                            "spec_path".into(),
+                            prop_schema(
+                                "string",
+                                "Optional path to a compose spec .json file on disk.",
+                            ),
+                        ),
+                        (
+                            "pack".into(),
+                            prop_schema(
+                                "string",
+                                "Optional style pack ID override (e.g. 'dads-civic-jp', 'neobrutal-pop', 'seamless-fluid', 'tufte-editorial').",
+                            ),
+                        ),
+                        (
+                            "tag".into(),
+                            prop_schema(
+                                "string",
+                                "Optional UX tag override switching both style pack and layout skeleton archetype (e.g. 'pop', 'seamless', 'editorial', 'dense-ops').",
+                            ),
+                        ),
+                        (
+                            "out_path".into(),
+                            prop_schema(
+                                "string",
+                                "Optional output path to write the composed .html document.",
+                            ),
+                        ),
+                        (
+                            "include_html".into(),
+                            prop_schema(
+                                "boolean",
+                                "Whether to return the full HTML string in the tool response (defaults to true when out_path is omitted, false when out_path is set).",
+                            ),
+                        ),
+                        (
+                            "verify".into(),
+                            prop_schema(
+                                "boolean",
+                                "If true, evaluate the composed HTML in Headless Chromium across viewports and record a session snapshot_id.",
+                            ),
+                        ),
+                        (
+                            "min_score".into(),
+                            prop_schema(
+                                "number",
+                                "Minimum overall quality gate score in [0.0, 1.0] when verify is true (default: 0.85).",
+                            ),
+                        ),
+                        (
+                            "max_faults".into(),
+                            prop_schema(
+                                "integer",
+                                "Maximum SpatialFault entries to emit when verify is true (default: 10).",
+                            ),
+                        ),
+                        (
+                            "base_grid_px".into(),
+                            prop_schema(
+                                "number",
+                                "Base spatial grid unit in pixels when verify is true (default: 4.0).",
+                            ),
+                        ),
+                        (
+                            "viewports".into(),
+                            JsonValue::Object(vec![
+                                ("type".into(), JsonValue::Str("array".into())),
+                                (
+                                    "items".into(),
+                                    JsonValue::Object(vec![(
+                                        "type".into(),
+                                        JsonValue::Str("string".into()),
+                                    )]),
+                                ),
+                                (
+                                    "description".into(),
+                                    JsonValue::Str(
+                                        "Optional viewport list when verify is true.".into(),
+                                    ),
+                                ),
+                            ]),
+                        ),
+                    ]),
+                ),
+                ("additionalProperties".into(), JsonValue::Bool(false)),
+            ]),
+        ),
+    ])
+}
+
 fn prop_schema(json_type: &str, description: &str) -> JsonValue {
     JsonValue::Object(vec![
         ("type".into(), JsonValue::Str(json_type.to_string())),
@@ -879,7 +1223,7 @@ mod tests {
             .get("tools")
             .and_then(JsonValue::as_array)
             .expect("tools array");
-        assert_eq!(tools.len(), 2);
+        assert_eq!(tools.len(), 4);
         assert_eq!(
             tools[0].get("name").and_then(JsonValue::as_str),
             Some("trench_evaluate")
@@ -887,6 +1231,14 @@ mod tests {
         assert_eq!(
             tools[1].get("name").and_then(JsonValue::as_str),
             Some("trench_diff")
+        );
+        assert_eq!(
+            tools[2].get("name").and_then(JsonValue::as_str),
+            Some("trench_catalog")
+        );
+        assert_eq!(
+            tools[3].get("name").and_then(JsonValue::as_str),
+            Some("trench_compose")
         );
         assert_eq!(
             tools[0]
@@ -1196,5 +1548,65 @@ mod tests {
         let err2 =
             dispatch_tool_call(Some(&missing_name), &mut store).expect_err("expected -32602");
         assert_eq!(err2.0, INVALID_PARAMS_CODE);
+    }
+
+    #[test]
+    fn catalog_and_compose_mcp_tools_filter_tags_and_enforce_regulations() {
+        let mut store = SessionStore::new();
+
+        let cat_params = JsonValue::Object(vec![
+            ("name".into(), JsonValue::Str("trench_catalog".into())),
+            (
+                "arguments".into(),
+                JsonValue::Object(vec![("tag".into(), JsonValue::Str("pop".into()))]),
+            ),
+        ]);
+        let cat_res = dispatch_tool_call(Some(&cat_params), &mut store).expect("catalog ok");
+        let (cat_err, cat_body) = extract_tool_payload(&cat_res);
+        assert!(!cat_err);
+        assert!(
+            cat_body
+                .get("pack_count")
+                .and_then(JsonValue::as_usize)
+                .unwrap_or(0)
+                >= 1
+        );
+
+        let spec_str = concat!(
+            "{",
+            "\"title\":\"MCP Composed Console\",",
+            "\"sections\":[",
+            "{\"component\":\"top_nav\",\"slots\":{\"brand\":\"Trench MCP\",\"cta\":\"Ship\"}},",
+            "{\"component\":\"hero_header\",\"slots\":{\"title\":\"Zero-Prose Synthesis\"}}",
+            "]}"
+        );
+        let spec_json = JsonValue::parse(spec_str).expect("parse spec");
+
+        let comp_params = JsonValue::Object(vec![
+            ("name".into(), JsonValue::Str("trench_compose".into())),
+            (
+                "arguments".into(),
+                JsonValue::Object(vec![
+                    ("spec".into(), spec_json),
+                    ("tag".into(), JsonValue::Str("editorial".into())),
+                ]),
+            ),
+        ]);
+        let comp_res = dispatch_tool_call(Some(&comp_params), &mut store).expect("compose ok");
+        let (comp_err, comp_body) = extract_tool_payload(&comp_res);
+        assert!(!comp_err);
+        assert_eq!(
+            comp_body.get("pack_id").and_then(JsonValue::as_str),
+            Some("tufte-editorial")
+        );
+        assert_eq!(
+            comp_body.get("archetype").and_then(JsonValue::as_str),
+            Some("editorial-ruled")
+        );
+        assert!(comp_body
+            .get("html")
+            .and_then(JsonValue::as_str)
+            .unwrap_or("")
+            .contains("<!DOCTYPE html>"));
     }
 }

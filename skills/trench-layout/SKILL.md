@@ -1,6 +1,6 @@
 ---
 name: trench-layout
-description: Web UI（HTML / CSS / Tailwind / React / Vue 等）の新規実装・スタイル変更・レスポンシブ調整時に使用します。スクリーンショットに頼らず、Trench の7次元空間評価ベクトル（trench_evaluate / trench check --json）と差分検証（trench_diff）を用いた最大3反復の決定論的ループにより、要素衝突・軸ズレ・余白不整合・低コントラスト・横溢れ等の視覚的レイアウト崩れ（UI Slop）を解消します。
+description: Web UI（HTML / CSS / Tailwind / React / Vue 等）の新規実装・スタイル変更・レスポンシブ調整時に使用します。新規画面構築時はゼロプローズ規制コンポーネント合成（trench_catalog / trench_compose）により生HTML生成Slopを根絶し、既存UI編集時は7次元空間評価ベクトル（trench_evaluate / trench check --json）と差分検証（trench_diff）を用いた最大3反復の決定論的ループにより視覚的レイアウト崩れを解消します。
 ---
 
 # Trench 空間レイアウト自律検証・修正プロトコル（`trench-layout`）
@@ -20,7 +20,18 @@ Trench は以下の標準 3 ビューポートを同時計測し、7 次元評�
 
 ---
 
-## 決定論的 4 ステップ自律修正ループ
+## 新規 UI 構築時のゼロプローズ規制コンポーネント合成（`trench_catalog` / `trench_compose`）
+
+新規の静的画面・管理コンソール・ダッシュボード・フォーム等を構築する際は、生 HTML / CSS をフリーハンド生成してレイアウト崩れ（UI Slop）を起こすのではなく、事前校正済みの規制コンポーネントカタログと UX タグ合成を優先してください。
+
+1. **カタログ検索（`trench_catalog` / `trench catalog --tag <tag>`）**:
+   求められる世界観・UX テーマ（`pop`・`seamless`・`editorial`・`dense-ops`・`civic-jp`・`soft-rounded`・`architectural`・`terminal-tui`・`retro-arcade` 等）でスタイルパックと 12 種の規制コンポーネント（`top_nav`、`notice_banner`、`hero_header`、`filter_bar`、`kpi_grid`、`feature_grid`、`record_list`、`data_table`、`form_section`、`key_value_panel`、`step_timeline`、`callout_footer`）を検索します。
+2. **型付きスロット JSON による決定論的合成と実機検証（`trench_compose` / `trench compose --verify`）**:
+   `raw_html` やインライン `style` を一切書かず、`sections: [{ component, slots }]`（および必要に応じた `custom_pack` トークン規制オーバーライド）のみを渡して `verify: true`（CLI では `--verify`）で合成・Headless Chromium 3 ビューポート検証を一括実行します。カスタムトークンは WCAG 2.1 AA コントラスト比 `4.5:1` 以上・`4px` 基準グリッド・最小ヒット領域 `44px` の規制バリデータを自動通過したものだけが適用されます。
+
+---
+
+## 決定論的 4 ステップ自律修正ループ（既存 UI / カスタム実装の検証・修正）
 
 ### Step 1: 空間スナップショット計測の実行（`trench_evaluate` / `trench check --json`）
 
