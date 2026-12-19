@@ -1173,8 +1173,8 @@ fn format_table_cell(
     match val {
         JsonValue::Str(s) => Ok(s.trim().to_string()),
         JsonValue::Number(n) if n.is_finite() => {
-            if n.fract() == 0.0 && n.abs() < 1e15 {
-                Ok(format!("{}", *n as i64))
+            if *n == 0.0 {
+                Ok("0".to_string())
             } else {
                 Ok(format!("{n}"))
             }
@@ -1200,6 +1200,11 @@ fn render_data_table(sec_idx: usize, slots: &JsonValue) -> Result<String, String
         .get("rows")
         .and_then(JsonValue::as_array)
         .ok_or_else(|| format!("sections[{sec_idx}] (data_table) requires 'rows' array"))?;
+    if rows.is_empty() {
+        return Err(format!(
+            "sections[{sec_idx}] (data_table) 'rows' array cannot be empty"
+        ));
+    }
 
     let col_count = cols.len();
     let mut headers = Vec::with_capacity(col_count);
