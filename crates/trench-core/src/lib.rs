@@ -36,3 +36,5 @@ pub fn evaluate_target(input: &str, config: &TrenchConfig) -> Result<EvaluationR
     let snapshots = capture::cdp::capture_viewports(&url, config)?;
     Ok(evaluate_snapshots(input, &snapshots, config))
 }
+
+pub mod compose;

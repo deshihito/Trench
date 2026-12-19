@@ -31,11 +31,35 @@ pub struct DiffOptions {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct CatalogOptions {
+    pub tag: Option<String>,
+    pub format: OutputFormat,
+    pub out_path: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ComposeOptions {
+    pub spec_path: String,
+    pub out_path: Option<String>,
+    pub pack: Option<String>,
+    pub tag: Option<String>,
+    pub verify: bool,
+    pub min_score: Option<f64>,
+    pub max_faults: Option<usize>,
+    pub grid_px: Option<f64>,
+    pub viewports: Option<Vec<ViewportSpec>>,
+    pub config_path: Option<String>,
+    pub format: OutputFormat,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum CliCommand {
     Help,
     Version,
     Check(CheckOptions),
     Diff(DiffOptions),
+    Catalog(CatalogOptions),
+    Compose(ComposeOptions),
 }
 
 pub fn version_text() -> String {
@@ -44,16 +68,20 @@ pub fn version_text() -> String {
 
 pub fn help_text() -> &'static str {
     "\
-trench - Deterministic spatial UI layout evaluator and CI quality gate
+trench - Deterministic spatial UI layout evaluator, regulated UI composer, and CI quality gate
 
 USAGE:
   trench check <target> [OPTIONS]
   trench diff <before.json> <after.json-or-target> [OPTIONS]
+  trench catalog [OPTIONS]
+  trench compose <spec.json> [OPTIONS]
   trench --help | --version
 
 SUBCOMMANDS:
-  check    Evaluate a URL, HTML file, or report JSON against spatial quality gates
-  diff     Compare a baseline report JSON against an updated JSON or live target
+  check      Evaluate a URL, HTML file, or report JSON against spatial quality gates
+  diff       Compare a baseline report JSON against an updated JSON or live target
+  catalog    List MIT-calibrated designer style packs and zero-prose regulated components
+  compose    Synthesize deterministic HTML from a component slot JSON spec (with optional --verify)
 
 CHECK OPTIONS:
   --min-score <f64>          Minimum overall score in [0.0, 1.0] (default: 0.85)
@@ -74,10 +102,29 @@ DIFF OPTIONS:
   --json                     Shorthand for --format json
   --out <file.json>          Write DiffReport JSON to file
 
+CATALOG OPTIONS:
+  --tag <tag>                Filter packs and components by UX tag (e.g. pop, seamless, editorial)
+  --format <compact|json>    Output format (default: compact)
+  --json                     Shorthand for --format json
+  --out <file.json>          Write catalog JSON to file
+
+COMPOSE OPTIONS:
+  --out <file.html>          Write composed HTML document to file
+  --pack <id>                Override style pack ID (e.g. dads-civic-jp, neobrutal-pop, tufte-editorial)
+  --tag <tag>                Resolve style pack & layout archetype by UX tag (e.g. pop, seamless, editorial)
+  --verify                   Verify composed HTML in Headless Chromium against Trench 7D quality gates
+  --min-score <f64>          Minimum overall score when --verify is enabled (default: 0.85)
+  --max-faults <usize>       Maximum SpatialFault entries when --verify is enabled (default: 10)
+  --grid <f64>               Base spatial rhythm grid in px when --verify is enabled (default: 4.0)
+  --viewports <spec>         Override viewports when --verify is enabled
+  --config <path>            Path to .trench.toml when --verify is enabled
+  --format <compact|json>    Output format (default: compact)
+  --json                     Shorthand for --format json
+
 EXIT CODES:
-  0    Quality gate passed (or --help / --version)
+  0    Quality gate / composition passed (or --help / --version)
   1    Quality gate failed (score below threshold, error fault present, or regression)
-  2    CLI usage error, invalid configuration, or target capture/load failure"
+  2    CLI usage error, regulation violation, invalid configuration, or capture failure"
 }
 
 pub fn parse_args(args: &[String]) -> Result<CliCommand, String> {
@@ -90,10 +137,178 @@ pub fn parse_args(args: &[String]) -> Result<CliCommand, String> {
         "-V" | "--version" | "version" => Ok(CliCommand::Version),
         "check" => parse_check_args(&args[1..]),
         "diff" => parse_diff_args(&args[1..]),
+        "catalog" => parse_catalog_args(&args[1..]),
+        "compose" => parse_compose_args(&args[1..]),
         other => Err(format!(
-            "unknown subcommand '{other}' (expected 'check', 'diff', '--help', or '--version')"
+            "unknown subcommand '{other}' (expected 'check', 'diff', 'catalog', 'compose', '--help', or '--version')"
         )),
     }
+}
+
+fn parse_catalog_args(tokens: &[String]) -> Result<CliCommand, String> {
+    let mut tag: Option<String> = None;
+    let mut format = OutputFormat::Compact;
+    let mut out_path: Option<String> = None;
+
+    let mut i = 0;
+    while i < tokens.len() {
+        let tok = tokens[i].as_str();
+        if matches!(tok, "-h" | "--help") {
+            return Ok(CliCommand::Help);
+        }
+        if tok.starts_with('-') && tok.len() > 1 {
+            let (flag, inline_val) = split_flag(tok);
+            match flag {
+                "--json" => {
+                    reject_inline_value(flag, inline_val)?;
+                    format = OutputFormat::Json;
+                }
+                "--compact" => {
+                    reject_inline_value(flag, inline_val)?;
+                    format = OutputFormat::Compact;
+                }
+                "--format" => {
+                    let raw = take_value(flag, inline_val, tokens, &mut i)?;
+                    format = parse_output_format(raw)?;
+                }
+                "--tag" => {
+                    let raw = take_value(flag, inline_val, tokens, &mut i)?;
+                    tag = Some(parse_non_empty_path(flag, raw)?);
+                }
+                "--out" => {
+                    let raw = take_value(flag, inline_val, tokens, &mut i)?;
+                    out_path = Some(parse_non_empty_path(flag, raw)?);
+                }
+                _ => return Err(format!("unknown option '{flag}' for 'trench catalog'")),
+            }
+            i += 1;
+            continue;
+        }
+        return Err(format!(
+            "unexpected positional argument '{tok}' for 'trench catalog'"
+        ));
+    }
+
+    Ok(CliCommand::Catalog(CatalogOptions {
+        tag,
+        format,
+        out_path,
+    }))
+}
+
+fn parse_compose_args(tokens: &[String]) -> Result<CliCommand, String> {
+    let mut spec_path: Option<String> = None;
+    let mut out_path: Option<String> = None;
+    let mut pack: Option<String> = None;
+    let mut tag: Option<String> = None;
+    let mut verify = false;
+    let mut min_score: Option<f64> = None;
+    let mut max_faults: Option<usize> = None;
+    let mut grid_px: Option<f64> = None;
+    let mut viewports: Option<Vec<ViewportSpec>> = None;
+    let mut config_path: Option<String> = None;
+    let mut format = OutputFormat::Compact;
+
+    let mut i = 0;
+    let mut positional_only = false;
+
+    while i < tokens.len() {
+        let tok = tokens[i].as_str();
+        if !positional_only && tok == "--" {
+            positional_only = true;
+            i += 1;
+            continue;
+        }
+        if !positional_only && matches!(tok, "-h" | "--help") {
+            return Ok(CliCommand::Help);
+        }
+        if !positional_only && tok.starts_with('-') && tok.len() > 1 {
+            let (flag, inline_val) = split_flag(tok);
+            match flag {
+                "--json" => {
+                    reject_inline_value(flag, inline_val)?;
+                    format = OutputFormat::Json;
+                }
+                "--compact" => {
+                    reject_inline_value(flag, inline_val)?;
+                    format = OutputFormat::Compact;
+                }
+                "--format" => {
+                    let raw = take_value(flag, inline_val, tokens, &mut i)?;
+                    format = parse_output_format(raw)?;
+                }
+                "--verify" => {
+                    reject_inline_value(flag, inline_val)?;
+                    verify = true;
+                }
+                "--out" => {
+                    let raw = take_value(flag, inline_val, tokens, &mut i)?;
+                    out_path = Some(parse_non_empty_path(flag, raw)?);
+                }
+                "--pack" => {
+                    let raw = take_value(flag, inline_val, tokens, &mut i)?;
+                    pack = Some(parse_non_empty_path(flag, raw)?);
+                }
+                "--tag" => {
+                    let raw = take_value(flag, inline_val, tokens, &mut i)?;
+                    tag = Some(parse_non_empty_path(flag, raw)?);
+                }
+                "--min-score" => {
+                    let raw = take_value(flag, inline_val, tokens, &mut i)?;
+                    min_score = Some(parse_min_score(raw)?);
+                }
+                "--max-faults" => {
+                    let raw = take_value(flag, inline_val, tokens, &mut i)?;
+                    max_faults = Some(parse_max_faults(raw)?);
+                }
+                "--grid" => {
+                    let raw = take_value(flag, inline_val, tokens, &mut i)?;
+                    grid_px = Some(parse_grid_px(raw)?);
+                }
+                "--viewports" => {
+                    let raw = take_value(flag, inline_val, tokens, &mut i)?;
+                    viewports = Some(parse_viewports_spec(raw)?);
+                }
+                "--config" => {
+                    let raw = take_value(flag, inline_val, tokens, &mut i)?;
+                    config_path = Some(parse_non_empty_path(flag, raw)?);
+                }
+                _ => return Err(format!("unknown option '{flag}' for 'trench compose'")),
+            }
+            i += 1;
+            continue;
+        }
+
+        if spec_path.is_none() {
+            if tok.trim().is_empty() {
+                return Err("spec path for 'trench compose' cannot be empty".to_string());
+            }
+            spec_path = Some(tok.to_string());
+        } else {
+            return Err(format!(
+                "unexpected extra positional argument '{tok}' for 'trench compose'"
+            ));
+        }
+        i += 1;
+    }
+
+    let Some(spec_path) = spec_path else {
+        return Err("missing required <spec.json> argument for 'trench compose'".to_string());
+    };
+
+    Ok(CliCommand::Compose(ComposeOptions {
+        spec_path,
+        out_path,
+        pack,
+        tag,
+        verify,
+        min_score,
+        max_faults,
+        grid_px,
+        viewports,
+        config_path,
+        format,
+    }))
 }
 
 fn parse_check_args(tokens: &[String]) -> Result<CliCommand, String> {
@@ -616,5 +831,46 @@ mod tests {
         assert!(parse_args(&vec_str(&["check", "index.html", "--unknown"])).is_err());
         assert!(parse_args(&vec_str(&["check", "index.html", "--min-score"])).is_err());
         assert!(parse_args(&vec_str(&["serve"])).is_err());
+    }
+
+    #[test]
+    fn parses_catalog_and_compose_subcommands() {
+        let cat = parse_args(&vec_str(&["catalog", "--tag", "pop", "--json"])).expect("catalog");
+        assert_eq!(
+            cat,
+            CliCommand::Catalog(CatalogOptions {
+                tag: Some("pop".to_string()),
+                format: OutputFormat::Json,
+                out_path: None,
+            })
+        );
+
+        let comp = parse_args(&vec_str(&[
+            "compose",
+            "spec.json",
+            "--tag=editorial",
+            "--out",
+            "dist/page.html",
+            "--verify",
+            "--min-score",
+            "0.95",
+        ]))
+        .expect("compose");
+        assert_eq!(
+            comp,
+            CliCommand::Compose(ComposeOptions {
+                spec_path: "spec.json".to_string(),
+                out_path: Some("dist/page.html".to_string()),
+                pack: None,
+                tag: Some("editorial".to_string()),
+                verify: true,
+                min_score: Some(0.95),
+                max_faults: None,
+                grid_px: None,
+                viewports: None,
+                config_path: None,
+                format: OutputFormat::Compact,
+            })
+        );
     }
 }
